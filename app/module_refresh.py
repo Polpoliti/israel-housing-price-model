@@ -16,12 +16,15 @@ STAMP = "_imported_at"
 
 
 def newest_source_mtime(src_dir: Path, package: str) -> float:
-    """Latest modification time of the package's ``.py`` files."""
-    return max(p.stat().st_mtime for p in (src_dir / package).rglob("*.py"))
+    """Latest modification time of a package's ``.py`` files, or of a single module."""
+    path = src_dir / package
+    if path.is_dir():
+        return max(p.stat().st_mtime for p in path.rglob("*.py"))
+    return (src_dir / f"{package}.py").stat().st_mtime
 
 
 def drop_stale_modules(package: str, src_dir: Path) -> bool:
-    """Remove ``package`` and its submodules from ``sys.modules`` if their source is newer.
+    """Drop a package or single module from ``sys.modules`` if its source is newer.
 
     A package imported before this guard existed has no stamp and is treated as
     stale. Returns True when modules were dropped, so callers can clear caches.

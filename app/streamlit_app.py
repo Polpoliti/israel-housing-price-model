@@ -20,16 +20,21 @@ import streamlit as st
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIR))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+APP_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(APP_DIR))
 
-from i18n import LANGUAGES, city_name, t  # noqa: E402
+# The guard itself must never be a stale copy from a previous deploy: import it fresh.
+sys.modules.pop("module_refresh", None)
 from module_refresh import drop_stale_modules, mark_imported  # noqa: E402
 
 # After a redeploy, Streamlit Cloud re-runs this script in the old process; make sure
-# the package (and the model loaded through it) is the new version.
-if drop_stale_modules("housing_price", SRC_DIR):
+# the package (and the model loaded through it) and the app's text are the new version.
+stale = [drop_stale_modules("housing_price", SRC_DIR), drop_stale_modules("i18n", APP_DIR)]
+if any(stale):
     st.cache_data.clear()
     st.cache_resource.clear()
+
+from i18n import LANGUAGES, city_name, t  # noqa: E402
 
 from housing_price.comps import (  # noqa: E402
     AGE_TOLERANCE,
@@ -41,6 +46,7 @@ from housing_price.config import CITIES, settings  # noqa: E402
 from housing_price.predict import load_bundle, load_evaluation, predict_one  # noqa: E402
 
 mark_imported("housing_price")
+mark_imported("i18n")
 
 USE_API = os.getenv("HOUSING_USE_API") == "1"
 REPO_URL = "https://github.com/Polpoliti/israel-housing-price-model"

@@ -56,3 +56,21 @@ def test_package_imported_before_the_guard_counts_as_stale(fake_package):
 
     assert drop_stale_modules("fakepkg", src) is True
     assert "fakepkg.mod" not in sys.modules
+
+
+def test_guard_handles_a_single_module(tmp_path, monkeypatch):
+    (tmp_path / "fakemod.py").write_text("text = 'old'\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import fakemod
+
+    mark_imported("fakemod")
+    assert drop_stale_modules("fakemod", tmp_path) is False
+    (tmp_path / "fakemod.py").write_text("text = 'new'\n")
+    future = time.time() + 10
+    os.utime(tmp_path / "fakemod.py", (future, future))
+    assert drop_stale_modules("fakemod", tmp_path) is True
+    import fakemod as reloaded
+
+    assert reloaded.text == "new"
+    del sys.modules["fakemod"]
+    assert fakemod.text == "old"
