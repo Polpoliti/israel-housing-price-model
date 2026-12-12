@@ -88,3 +88,27 @@ A model only earns its complexity if it clearly beats both.
 
 - **Decided:** the saved model is the one trained up to the start of the test period, not a refit on all the data.
 - **Why:** the metrics in the README then describe exactly the model that is served. The cost is that the model lacks the last 6 months of market movement. Refitting on all data before deploying is an easy next step, once there is a separate holdout to check it.
+
+## 14. Scope: existing apartments only (pre-sales excluded)
+
+- **Found:** the first LightGBM had 18.6% test MAPE but a 9.0% median error. The mean was driven by a tail: 7.5% of test deals were predicted at more than 1.5× their price, and they made up 44% of the total error. 89% of that tail were **pre-sales**, where the building is completed after the deal year.
+- **Why pre-sales are different:**
+  - They include subsidised government programmes (e.g. Dira Behanacha) sold well below market, and the register has no field that marks them.
+  - Their share jumped from 12% of training deals to 34% of the test window, so the model met a mix it had rarely seen.
+  - With the same model, pre-sale MAPE was 32.9% and existing-apartment MAPE 11.7%.
+- **Tried first:** explicit `is_presale` and `years_to_completion` features. They barely helped (pre-sale MAPE 32.2%), because subsidised and market pre-sales look the same in the data.
+- **Decided:** drop pre-sales in cleaning and present the model as an estimator for existing apartments, which is what a person pricing a home needs. The API and UI only accept a `year_built` up to the current year.
+- **Next step:** a separate pre-sale model, if a source that flags subsidised deals can be found.
+
+## 15. Experiment: parcel-level (building) location encoding, not adopted
+
+- **Idea:** past deals in the same building (gush + helka) should predict price better than the whole gush. Encode a time-relative "location premium" using only deals before each row's date, so the training features carry no leakage at all.
+- **Result** (same LightGBM params, existing apartments, test set):
+
+| Location features | MAPE | Median error | Within 10% |
+| --- | --- | --- | --- |
+| Gush target encoding (adopted) | 11.90% | 7.50% | 60.8% |
+| Gush + parcel premium, prior deals only | 12.19% | 7.69% | 59.8% |
+| Gush encoding + parcel premium | 11.92% | 7.43% | 61.2% |
+
+- **Decided:** keep the simpler gush encoding. The best variant gained 0.4 points of "within 10%", which is within noise and not worth the extra complexity. One likely reason: the gush already captures most of the location signal, and most buildings have only a few resales over 7 years.
