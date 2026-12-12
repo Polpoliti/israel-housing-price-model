@@ -1,0 +1,119 @@
+"""Load the trained bundle and turn one apartment description into a price + explanation.
+
+Explanations use LightGBM's built-in SHAP values (``pred_contrib=True``), which
+are exact for tree models and fast enough to compute per request. The model
+predicts log price, so a contribution ``c`` multiplies the price by ``exp(c)``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+
+from housing_price.config import settings
+from housing_price.features import CATEGORICAL, FEATURES, build_matrix
+from housing_price.train import BUNDLE_NAME
+
+FEATURE_LABELS = {
+    "city": "City",
+    "property_type": "Property type",
+    "area_sqm": "Area",
+    "rooms": "Rooms",
+    "year_built": "Year built",
+    "building_age": "Building age",
+    "sqm_per_room": "m2 per room",
+    "months_since_2019": "Deal date (market trend)",
+    "gush_log_ppsqm": "Location (gush price level)",
+    "gush_deal_count": "Location data volume",
+}
+
+
+@dataclass
+class Prediction:
+    """Model output for one apartment."""
+
+    price: float
+    price_low: float
+    price_high: float
+    base_price: float
+    contributions: dict[str, float]  # feature -> multiplicative effect in percent
+    trained_until: str
+
+
+@lru_cache(maxsize=1)
+def load_bundle(path: Path | None = None) -> dict:
+    """Load (once) the model bundle written by ``train``."""
+    path = path or settings.models_dir / BUNDLE_NAME
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing, run `make train` first")
+    return joblib.load(path)
+
+
+def to_frame(
+    city: str,
+    property_type: str,
+    area_sqm: float,
+    rooms: float,
+    year_built: int | None,
+    gush: int | None,
+    deal_date: date | None,
+    bundle: dict,
+) -> pd.DataFrame:
+    """Build a one-row frame shaped like the clean training data."""
+    # The model knows the market only up to its training cutoff; later dates are clamped.
+    cutoff = pd.Timestamp(bundle["trained_until"])
+    when = min(pd.Timestamp(deal_date) if deal_date else cutoff, cutoff)
+    row = pd.DataFrame(
+        {
+            "deal_date": [when],
+            "city": [city],
+            "gush": [gush if gush is not None else -1],
+            "property_type": [property_type],
+            "area_sqm": [float(area_sqm)],
+            "rooms": [float(rooms)],
+            "year_built": [float(year_built) if year_built else np.nan],
+        }
+    )
+    return row
+
+
+def predict_one(
+    city: str,
+    property_type: str,
+    area_sqm: float,
+    rooms: float,
+    year_built: int | None = None,
+    gush: int | None = None,
+    deal_date: date | None = None,
+    bundle: dict | None = None,
+) -> Prediction:
+    """Estimate the price of one apartment and explain the estimate."""
+    bundle = bundle or load_bundle()
+    frame = to_frame(city, property_type, area_sqm, rooms, year_built, gush, deal_date, bundle)
+    x = build_matrix(frame, bundle["encoder"])
+    for col in CATEGORICAL:  # same category codes as in training
+        x[col] = pd.Categorical(x[col].astype(str), categories=bundle["categories"][col])
+
+    model = bundle["model"]
+    contrib = model.predict(x, pred_contrib=True)[0]  # one value per feature + bias
+    log_price = float(contrib.sum())
+    price = float(np.exp(log_price))
+    # Interval from the test-set relative error (stored at train time), not a guess.
+    rel = bundle.get("interval_rel_error", 0.15)
+    contributions = {
+        FEATURE_LABELS[f]: float(100 * (np.exp(c) - 1)) for f, c in zip(FEATURES, contrib[:-1])
+    }
+    return Prediction(
+        price=price,
+        price_low=price * (1 - rel),
+        price_high=price * (1 + rel),
+        base_price=float(np.exp(contrib[-1])),
+        contributions=dict(sorted(contributions.items(), key=lambda kv: -abs(kv[1]))),
+        trained_until=bundle["trained_until"],
+    )

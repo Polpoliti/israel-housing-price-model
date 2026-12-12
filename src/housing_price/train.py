@@ -218,6 +218,10 @@ def _save(model, encoder, train, test, segments, results, split_info) -> None:
         "encoder": encoder,
         "categories": {c: list(add_basic_features(train)[c].cat.categories) for c in CATEGORICAL},
         "trained_until": str(train.deal_date.max().date()),
+        # 80% of test deals had a relative error below this value; used as the UI range.
+        "interval_rel_error": float(
+            np.quantile(np.abs(test["pred"] - test["price"]) / test["price"], 0.8)
+        ),
     }
     joblib.dump(bundle, settings.models_dir / BUNDLE_NAME)
     reference[
