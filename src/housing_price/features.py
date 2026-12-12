@@ -89,6 +89,14 @@ class GushEncoder:
         return out
 
 
+def gush_by_city(df: pd.DataFrame) -> dict[str, set[int]]:
+    """Map each city to the set of gushim that appear in its deals."""
+    return {
+        str(city): set(part["gush"].astype(int))
+        for city, part in df.groupby(df["city"].astype(str))
+    }
+
+
 def build_matrix(df: pd.DataFrame, encoder: GushEncoder) -> pd.DataFrame:
     """Return the model feature matrix for ``df`` using a fitted encoder."""
     out = encoder.transform(add_basic_features(df))

@@ -34,6 +34,7 @@ from housing_price.features import (
     GushEncoder,
     add_basic_features,
     build_matrix,
+    gush_by_city,
     time_split,
 )
 
@@ -215,6 +216,7 @@ def _save(model, encoder, train, test, segments, results, split_info) -> None:
         "model": model,
         "encoder": encoder,
         "categories": {c: list(add_basic_features(train)[c].cat.categories) for c in CATEGORICAL},
+        "gush_by_city": gush_by_city(train),
         "trained_until": str(train.deal_date.max().date()),
         # 80% of test deals had a relative error below this value; used as the UI range.
         "interval_rel_error": float(

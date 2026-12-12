@@ -49,6 +49,13 @@ class PredictionOut(BaseModel):
     base_price: float
     contributions: dict[str, float]
     trained_until: str
+    gush_status: Literal["not_provided", "used", "unknown", "other_city"] = Field(
+        description="Whether the gush was used, or why it was ignored."
+    )
+    location_level: Literal["gush", "city"] = Field(
+        description="'gush' when the estimate used the gush, otherwise 'city'."
+    )
+    notes: list[str] = Field(default_factory=list, description="Warnings about the input.")
 
 
 app = FastAPI(

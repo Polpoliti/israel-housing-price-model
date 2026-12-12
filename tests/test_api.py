@@ -5,7 +5,13 @@ from fastapi.testclient import TestClient
 
 from housing_price import predict as predict_module
 from housing_price.api import app
-from housing_price.features import CATEGORICAL, GushEncoder, add_basic_features, build_matrix
+from housing_price.features import (
+    CATEGORICAL,
+    GushEncoder,
+    add_basic_features,
+    build_matrix,
+    gush_by_city,
+)
 
 
 @pytest.fixture
@@ -22,6 +28,7 @@ def client(clean_deals, monkeypatch):
         },
         "trained_until": "2024-12-31",
         "interval_rel_error": 0.12,
+        "gush_by_city": gush_by_city(clean_deals),
     }
     monkeypatch.setattr(predict_module, "load_bundle", lambda: bundle)
     monkeypatch.setattr("housing_price.api.load_bundle", lambda: bundle)
@@ -75,3 +82,34 @@ def test_optional_fields_can_be_omitted(client):
 )
 def test_invalid_input_is_rejected(client, bad):
     assert client.post("/predict", json={**VALID, **bad}).status_code == 422
+
+
+def test_known_gush_is_used(client):
+    body = client.post("/predict", json=VALID).json()
+    assert body["gush_status"] == "used"
+    assert body["location_level"] == "gush"
+    assert body["notes"] == []
+
+
+@pytest.mark.parametrize(
+    ("gush", "status"),
+    [(99999, "unknown"), (200, "other_city")],  # 200 is a Haifa gush in the fixture
+)
+def test_invalid_gush_falls_back_to_city_level(client, gush, status):
+    no_gush = {k: v for k, v in VALID.items() if k != "gush"}
+    expected = client.post("/predict", json=no_gush).json()
+    body = client.post("/predict", json={**VALID, "gush": gush}).json()
+    assert body["gush_status"] == status
+    assert body["location_level"] == "city"
+    assert body["price"] == pytest.approx(expected["price"])
+    assert len(body["notes"]) == 1 and str(gush) in body["notes"][0]
+
+
+def test_no_gush_is_city_level_without_notes(client):
+    no_gush = {k: v for k, v in VALID.items() if k != "gush"}
+    body = client.post("/predict", json=no_gush).json()
+    assert (body["gush_status"], body["location_level"], body["notes"]) == (
+        "not_provided",
+        "city",
+        [],
+    )

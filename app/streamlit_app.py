@@ -288,6 +288,10 @@ except Exception as exc:  # shown to the user rather than crashing the page
     result_col.error(f"The estimate could not be computed: {exc}")
     st.stop()
 
+gush_used = result.get("location_level") == "gush"
+for note in result.get("notes", []):
+    form_col.warning(note)
+
 # --- Numbers for the result card ------------------------------------------------------
 
 ref = reference_deals()
@@ -303,13 +307,13 @@ similar = ref[
     & ref["rooms"].between(rooms - 1, rooms + 1)
 ]
 scope = city
-if gush is not None and (similar["gush"] == gush).sum() >= 10:
+if gush_used and (similar["gush"] == gush).sum() >= 10:
     similar, scope = similar[similar["gush"] == gush], f"gush {gush}"
 
 pill = "up" if vs_city >= 0 else "down"
 tip = (
     ""
-    if gush is not None
+    if gush_used
     else '<div class="tip">💡 Add the <b>gush</b> to move from a city-level to a '
     "neighbourhood-level estimate. Location is the biggest driver of price.</div>"
 )

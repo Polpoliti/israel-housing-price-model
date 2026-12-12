@@ -7,7 +7,7 @@ predicts log price, so a contribution ``c`` multiplies the price by ``exp(c)``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -43,6 +43,33 @@ class Prediction:
     base_price: float
     contributions: dict[str, float]  # feature -> multiplicative effect in percent
     trained_until: str
+    gush_status: str = "not_provided"  # not_provided | used | unknown | other_city
+    location_level: str = "city"  # "gush" when the gush was used, otherwise "city"
+    notes: list[str] = field(default_factory=list)
+
+
+def resolve_gush(city: str, gush: int | None, bundle: dict) -> tuple[int | None, str, str | None]:
+    """Check a user-supplied gush against the gushim seen in training for ``city``.
+
+    Returns ``(gush_to_use, status, note)``. A gush the model has never seen in this
+    city is dropped (``gush_to_use`` is None), so the estimate is explicitly city-level
+    instead of silently looking like a gush-level one. Gush numbers are national, so a
+    gush from another city would otherwise pull in that city's price level.
+    """
+    if gush is None:
+        return None, "not_provided", None
+    by_city: dict[str, set[int]] = bundle["gush_by_city"]
+    if gush in by_city.get(city, set()):
+        return gush, "used", None
+    owners = sorted(c for c, gushim in by_city.items() if c != city and gush in gushim)
+    if owners:
+        note = (
+            f"Gush {gush} is in {', '.join(owners)}, not {city}; "
+            "it was ignored and the estimate is city-level."
+        )
+        return None, "other_city", note
+    note = f"Gush {gush} was not found in {city}; the estimate is city-level."
+    return None, "unknown", note
 
 
 @lru_cache(maxsize=1)
@@ -94,6 +121,7 @@ def predict_one(
 ) -> Prediction:
     """Estimate the price of one apartment and explain the estimate."""
     bundle = bundle or load_bundle()
+    gush, gush_status, note = resolve_gush(city, gush, bundle)
     frame = to_frame(city, property_type, area_sqm, rooms, year_built, gush, deal_date, bundle)
     x = build_matrix(frame, bundle["encoder"])
     for col in CATEGORICAL:  # same category codes as in training
@@ -116,4 +144,7 @@ def predict_one(
         base_price=float(np.exp(contrib[-1])),
         contributions=dict(sorted(contributions.items(), key=lambda kv: -abs(kv[1]))),
         trained_until=bundle["trained_until"],
+        gush_status=gush_status,
+        location_level="gush" if gush_status == "used" else "city",
+        notes=[note] if note else [],
     )
