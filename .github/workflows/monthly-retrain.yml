@@ -1,0 +1,31 @@
+name: Monthly data refresh
+
+# Re-downloads the deals register, retrains, and publishes the new metrics as an
+# artifact. The model is not committed automatically: a human reviews the metrics first.
+on:
+  schedule:
+    - cron: "17 3 2 * *"  # 03:17 UTC on the 2nd of every month
+  workflow_dispatch:
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Download and clean
+        run: make data
+      - name: Train
+        env:
+          HOUSING_OPTUNA_TRIALS: "20"
+        run: make train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-${{ github.run_id }}
+          path: |
+            models/metrics.json
+            models/segments.csv
+            models/model.joblib
+            reports/figures/
