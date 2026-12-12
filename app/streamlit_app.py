@@ -95,7 +95,7 @@ html, body, [class*="css"], .stMarkdown, button, input {{ font-family: {FONT}; }
 .pill.up {{ background: #e6f4ec; color: {UP}; }}
 .pill.down {{ background: #fbeee5; color: {DOWN}; }}
 .tip {{ background: #f6f9fc; border-radius: 10px; padding: 0.6rem 0.85rem; color: {MUTED};
-       font-size: 0.84rem; margin-top: 0.9rem; }}
+       font-size: 0.84rem; margin: 0.9rem 0 0.5rem 0; }}
 .note {{ color: {MUTED}; font-size: 0.8rem; line-height: 1.45; }}
 .metric-cards {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;
                 margin: 0.4rem 0 1rem 0; }}
@@ -151,6 +151,12 @@ def group_effects(contributions: dict[str, float]) -> pd.Series:
         factor = np.prod([1 + contributions.get(m, 0.0) / 100 for m in members])
         effects[group] = 100 * (factor - 1)
     return pd.Series(effects).sort_values(key=abs, ascending=False)
+
+
+def ordinal(n: int) -> str:
+    """Return ``n`` with its English ordinal suffix, e.g. 1 -> "1st", 12 -> "12th"."""
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
 
 
 def fmt_price(value: float) -> str:
@@ -325,7 +331,7 @@ with result_col, st.container(border=True):
   <div class="stat"><div class="k">Price per m²</div><div class="v">₪{ppsqm:,.0f}</div>
     <div class="s"><span class="pill {pill}">{vs_city:+.0f}%</span> vs. {city} median</div></div>
   <div class="stat"><div class="k">Position in {city}</div>
-    <div class="v">Top {100 - percentile:.0f}%</div>
+    <div class="v">{ordinal(round(percentile))} percentile</div>
     <div class="s">pricier per m² than {percentile:.0f}% of deals</div></div>
   <div class="stat"><div class="k">Comparable deals</div><div class="v">{len(similar):,}</div>
     <div class="s">in {scope} since 2023</div></div>
@@ -434,7 +440,7 @@ with tab_deals:
                     "₪/m²": latest["ppsqm"].map(lambda v: f"{v:,.0f}"),
                 }
             )
-            st.dataframe(table, hide_index=True, width="stretch", height=370)
+            st.dataframe(table, hide_index=True, width="stretch", height=35 * (len(table) + 1) + 3)
 
 with tab_market, st.container(border=True):
     card_header(
