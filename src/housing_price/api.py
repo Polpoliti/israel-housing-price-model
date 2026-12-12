@@ -1,0 +1,79 @@
+"""FastAPI service: ``POST /predict`` returns a price estimate with its explanation."""
+
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field, model_validator
+
+from housing_price import __version__
+from housing_price.config import CITIES
+from housing_price.predict import load_bundle, predict_one
+
+logger = logging.getLogger(__name__)
+
+CityName = Literal[tuple(CITIES.values())]  # type: ignore[valid-type]
+
+
+class ApartmentIn(BaseModel):
+    """Description of the apartment to price."""
+
+    city: CityName = Field(examples=["Tel Aviv-Yafo"])
+    property_type: Literal["apartment", "garden", "rooftop"] = "apartment"
+    area_sqm: float = Field(ge=20, le=400, examples=[85])
+    rooms: float = Field(ge=1, le=8, multiple_of=0.5, examples=[3.5])
+    year_built: int | None = Field(default=None, ge=1900, le=2035, examples=[1995])
+    gush: int | None = Field(
+        default=None, gt=0, description="Cadastral block; improves accuracy when known."
+    )
+    deal_date: date | None = Field(
+        default=None, description="Defaults to the latest date the model was trained on."
+    )
+
+    @model_validator(mode="after")
+    def _plausible_room_size(self) -> ApartmentIn:
+        if self.area_sqm / self.rooms < 8:
+            raise ValueError("area per room is below 8 m2, check area_sqm and rooms")
+        return self
+
+
+class PredictionOut(BaseModel):
+    """Estimate, an empirical 80% range, and per-feature effects in percent."""
+
+    price: float
+    price_low: float
+    price_high: float
+    base_price: float
+    contributions: dict[str, float]
+    trained_until: str
+
+
+app = FastAPI(
+    title="Israeli Apartment Price Estimator",
+    version=__version__,
+    description="LightGBM model trained on Israel Tax Authority deal records.",
+)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Liveness check that also confirms the model can be loaded."""
+    try:
+        bundle = load_bundle()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"status": "ok", "trained_until": bundle["trained_until"]}
+
+
+@app.post("/predict", response_model=PredictionOut)
+def predict(apartment: ApartmentIn) -> PredictionOut:
+    """Estimate the sale price of one apartment."""
+    try:
+        result = predict_one(**apartment.model_dump())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    logger.info("predicted %.0f for %s", result.price, apartment.city)
+    return PredictionOut(**result.__dict__)
