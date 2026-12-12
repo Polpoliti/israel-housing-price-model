@@ -1,10 +1,19 @@
-"""Train baselines and the LightGBM model, log everything to MLflow, save the best.
+"""Train, evaluate once on a frozen test window, then refit the deployed model.
 
-Flow:
-1. Time split: train = everything before the last ``test_months`` months.
-2. Inside train, a second time split gives a validation window for Optuna.
-3. Fit two baselines and the tuned LightGBM, compare all three on the test set.
-4. Refit LightGBM on the full training period and save it with its encoder.
+Time windows, each ``test_months`` long, walking back from the latest deal::
+
+    ... tune_fit | tune_val | calibration | test |
+                 ^ Optuna   ^ conformal   ^ frozen evaluation
+
+1. Optuna tunes LightGBM on ``tune_fit -> tune_val``.
+2. A model trained before the calibration window scores it; its log residuals give
+   split-conformal intervals per city and mode (with gush / city-level).
+3. Frozen evaluation: models trained on everything before the test window are scored
+   on it, with and without the gush, and written to ``models/evaluation/<version>.json``.
+   These are the only metrics that are ever reported.
+4. The deployed model uses the same settings, refit on all deals up to the latest
+   one. It reuses the calibration quantiles; it is never scored on the test window,
+   because it has seen it.
 """
 
 from __future__ import annotations
@@ -12,6 +21,8 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import subprocess
+from datetime import UTC, datetime
 from typing import Any
 
 import joblib
@@ -26,8 +37,8 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from housing_price.config import BUNDLE_NAME, settings
-from housing_price.evaluate import metrics, segment_report
+from housing_price.config import BUNDLE_NAME, PROJECT_ROOT, settings
+from housing_price.evaluate import metrics
 from housing_price.features import (
     CATEGORICAL,
     NUMERIC,
@@ -37,7 +48,7 @@ from housing_price.features import (
     gush_by_city,
     time_split,
 )
-from housing_price.intervals import ConformalIntervals, coverage_report
+from housing_price.intervals import ConformalIntervals
 
 logger = logging.getLogger(__name__)
 
@@ -203,128 +214,211 @@ def calibrate_intervals(
 # --- Orchestration ----------------------------------------------------------
 
 
-def run(n_trials: int | None = None) -> dict[str, dict[str, float]]:
-    """Train, evaluate and save. Returns the test metrics of every model."""
-    n_trials = n_trials if n_trials is not None else settings.optuna_trials
-    df = load_clean()
-    train, test = time_split(df, settings.test_months)
-    fit_part, val_part = time_split(train, settings.test_months)
-    logger.info(
-        "train %d (%s..%s), test %d (%s..%s)",
-        len(train),
-        train.deal_date.min().date(),
-        train.deal_date.max().date(),
-        len(test),
-        test.deal_date.min().date(),
-        test.deal_date.max().date(),
-    )
+def make_windows(df: pd.DataFrame, months: int) -> dict[str, pd.DataFrame]:
+    """Nested time windows, each ``months`` long, walking back from the latest deal.
 
-    mlflow.set_tracking_uri(settings.mlflow_uri)
-    mlflow.set_experiment("israel-housing-price")
-    results: dict[str, dict[str, float]] = {}
-    split_info = {
-        "train_rows": len(train),
-        "test_rows": len(test),
-        "test_start": str(test.deal_date.min().date()),
-        "test_end": str(test.deal_date.max().date()),
+    ``test``: the last window, used only for the frozen evaluation.
+    ``calibration``: the window before it, for conformal intervals.
+    ``tune_val``: the window before that, for Optuna.
+    """
+    train, test = time_split(df, months)
+    calib_fit, calibration = time_split(train, months)
+    tune_fit, tune_val = time_split(calib_fit, months)
+    return {
+        "tune_fit": tune_fit,
+        "tune_val": tune_val,
+        "calibration_fit": calib_fit,
+        "calibration": calibration,
+        "train": train,
+        "test": test,
     }
 
-    # Baseline 1: median price per m2
-    with mlflow.start_run(run_name="baseline_median_ppsqm"):
-        pred = median_ppsqm_baseline(train, test)
-        results["median_ppsqm"] = metrics(test["price"], pred)
-        mlflow.log_params(split_info)
-        mlflow.log_metrics({f"test_{k}": v for k, v in results["median_ppsqm"].items()})
 
-    # Encoder fit on the full training period for the final comparison
+def fit_lgbm(frame: pd.DataFrame, encoder: GushEncoder, params: dict[str, Any]):
+    """Fit LightGBM on log price."""
+    return lgb.LGBMRegressor(**params).fit(build_matrix(frame, encoder), np.log(frame["price"]))
+
+
+def summarize(
+    price: pd.Series, pred: np.ndarray, low: np.ndarray | None = None, high=None
+) -> dict[str, float]:
+    """Error metrics plus median signed error and, if given, interval coverage."""
+    out = metrics(price, pred)
+    out["median_bias_pct"] = float(100 * np.median(np.asarray(pred) / np.asarray(price) - 1))
+    if low is not None:
+        inside = (np.asarray(price) >= low) & (np.asarray(price) <= high)
+        out["interval_coverage"] = float(100 * inside.mean())
+        out["median_interval_width_pct"] = float(
+            100 * np.median((np.asarray(high) - low) / np.asarray(pred))
+        )
+    return out
+
+
+def evaluate_frozen(
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    params: dict[str, Any],
+    intervals: ConformalIntervals,
+) -> tuple[dict[str, Any], pd.DataFrame]:
+    """Score models trained on ``train`` only, on ``test``, with and without the gush.
+
+    These are the only numbers the README and the app report. The model scored here
+    never sees the test period; the deployed model is a separate refit.
+    """
     encoder = GushEncoder().fit(train)
-    x_train, y_train = build_matrix(train, encoder), np.log(train["price"])
-    x_test = build_matrix(test, encoder)
+    model = fit_lgbm(train, encoder, params)
+    x_train = build_matrix(train, encoder)
+    ridge = linear_baseline(x_train, np.log(train["price"]))
+    seen = test["gush"].isin(encoder.gush_stats_.index)
+    city = test["city"].astype(str)
 
-    # Baseline 2: linear regression
-    with mlflow.start_run(run_name="baseline_ridge"):
-        ridge = linear_baseline(x_train, y_train)
-        results["ridge"] = metrics(test["price"], np.exp(ridge.predict(x_test)))
-        mlflow.log_params(split_info)
-        mlflow.log_metrics({f"test_{k}": v for k, v in results["ridge"].items()})
+    out = test.copy()
+    modes = {
+        "with_gush": (test, np.where(seen, "gush", "city")),
+        "city_level": (test.assign(gush=-1), np.full(len(test), "city")),
+    }
+    results: dict[str, Any] = {}
+    by_city = []
+    for name, (frame, mode) in modes.items():
+        x = build_matrix(frame, encoder)
+        pred = np.exp(model.predict(x))
+        low, high = intervals.apply(pred, city, mode)
+        suffix = "" if name == "with_gush" else "_city"
+        out[f"pred{suffix}"], out[f"pred_low{suffix}"], out[f"pred_high{suffix}"] = pred, low, high
+        results[name] = {
+            "lightgbm": summarize(test["price"], pred, low, high),
+            "median_ppsqm": summarize(test["price"], median_ppsqm_baseline(train, frame)),
+            "ridge": summarize(test["price"], np.exp(ridge.predict(x))),
+        }
+        for c in sorted(city.unique()):
+            m = (city == c).to_numpy()
+            row = summarize(test["price"][m], pred[m], low[m], high[m])
+            by_city.append({"mode": name, "city": c, **row})
+    results["unseen_gush_share_pct"] = float(100 * (~seen).mean())
+    return {"results": results, "by_city": by_city}, out
 
-    # Main model: tune on (fit_part -> val_part) with an encoder that never sees val
-    val_encoder = GushEncoder().fit(fit_part)
+
+def git_commit() -> str | None:
+    """Return the current git commit, recorded with the evaluation for traceability."""
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=PROJECT_ROOT,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def run(df: pd.DataFrame | None = None, n_trials: int | None = None) -> dict[str, Any]:
+    """Tune, calibrate, run the frozen evaluation, then refit and save the deployed model."""
+    n_trials = n_trials if n_trials is not None else settings.optuna_trials
+    df = load_clean() if df is None else df
+    w = make_windows(df, settings.test_months)
+    span = {
+        k: {
+            "start": str(v.deal_date.min().date()),
+            "end": str(v.deal_date.max().date()),
+            "rows": len(v),
+        }
+        for k, v in w.items()
+    }
+    for k, v in span.items():
+        logger.info("%-16s %6d rows  %s .. %s", k, v["rows"], v["start"], v["end"])
+
+    # 1. Hyper-parameters, tuned on a window before calibration and test
+    tune_enc = GushEncoder().fit(w["tune_fit"])
     best_params, best_iter = tune(
-        build_matrix(fit_part, val_encoder),
-        np.log(fit_part["price"]),
-        build_matrix(val_part, val_encoder),
-        np.log(val_part["price"]),
+        build_matrix(w["tune_fit"], tune_enc),
+        np.log(w["tune_fit"]["price"]),
+        build_matrix(w["tune_val"], tune_enc),
+        np.log(w["tune_val"]["price"]),
         n_trials,
     )
     params = lgbm_params(None, **best_params, subsample_freq=1)
-    intervals = calibrate_intervals(fit_part, val_part, {**params, "n_estimators": best_iter})
-    # Slightly more trees than the validation optimum, since the refit sees more data.
+    # Slightly more trees than the tuning optimum, since every refit sees more data.
     params["n_estimators"] = int(best_iter * 1.1)
-    with mlflow.start_run(run_name="lightgbm"):
-        model = lgb.LGBMRegressor(**params).fit(x_train, y_train)
-        test = test.assign(pred=np.exp(model.predict(x_test)))
-        results["lightgbm"] = metrics(test["price"], test["pred"])
-        segments = segment_report(test)
-        test = test.assign(
-            mode=np.where(test["gush"].isin(encoder.gush_stats_.index), "gush", "city")
-        )
-        low, high = intervals.apply(test["pred"], test["city"], test["mode"])
-        test = test.assign(pred_low=low, pred_high=high)
-        coverage = coverage_report(test["price"], low, high, test["city"])
-        results["lightgbm"]["interval_coverage"] = float(
-            ((test["price"] >= low) & (test["price"] <= high)).mean() * 100
-        )
-        mlflow.log_params({**split_info, **params, "optuna_trials": n_trials})
-        mlflow.log_metrics({f"test_{k}": v for k, v in results["lightgbm"].items()})
-        mlflow.log_text(segments.to_csv(index=False), "segments.csv")
 
-    for name, m in results.items():
-        logger.info(
-            "%-14s MAE %9.0f  MAPE %5.1f%%  within10 %5.1f%%",
-            name,
-            m["mae"],
-            m["mape"],
-            m["within_10pct"],
-        )
+    # 2. Conformal intervals from a model that never trained on the calibration window
+    intervals = calibrate_intervals(w["calibration_fit"], w["calibration"], params)
 
-    _save(model, encoder, intervals, train, test, segments, coverage, results, split_info)
-    return results
+    # 3. Frozen evaluation: trained up to the test period, scored on it, then never redone
+    evaluation, test_pred = evaluate_frozen(w["train"], w["test"], params, intervals)
+    version = f"test_{span['test']['start']}_{span['test']['end']}"
+    evaluation = {
+        "version": version,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+        "windows": span,
+        "params": params,
+        "optuna_trials": n_trials,
+        "intervals": {
+            "target_coverage": intervals.coverage,
+            "min_samples": intervals.min_samples,
+            "fallback_strata": [list(k) for k in intervals.fallback_],
+            "calibration_counts": {f"{c}|{m}": n for (c, m), n in intervals.counts_.items()},
+        },
+        **evaluation,
+    }
+    for mode, res in evaluation["results"].items():
+        if isinstance(res, dict):
+            for name, m in res.items():
+                logger.info(
+                    "%-10s %-13s MAPE %5.1f%%  median %5.1f%%  within10 %5.1f%%",
+                    mode,
+                    name,
+                    m["mape"],
+                    m["median_ape"],
+                    m["within_10pct"],
+                )
 
-
-def _save(model, encoder, intervals, train, test, segments, coverage, results, split_info) -> None:
-    """Persist the model bundle, a reference sample for the UI, and metrics."""
-    settings.models_dir.mkdir(parents=True, exist_ok=True)
-    # Comparable deals for the UI: recent deals only, small enough to ship.
-    reference = pd.concat([train, test.drop(columns="pred")]).query(
-        "deal_date >= @pd.Timestamp('2023-01-01')"
-    )
+    # 4. Deployed model: same settings, refit on every deal up to the latest one
+    encoder = GushEncoder().fit(df)
+    model = fit_lgbm(df, encoder, params)
     bundle = {
         "model": model,
         "encoder": encoder,
-        "categories": {c: list(add_basic_features(train)[c].cat.categories) for c in CATEGORICAL},
-        "gush_by_city": gush_by_city(train),
-        "trained_until": str(train.deal_date.max().date()),
+        "categories": {c: list(add_basic_features(df)[c].cat.categories) for c in CATEGORICAL},
+        "gush_by_city": gush_by_city(df),
+        "trained_until": str(df.deal_date.max().date()),
         "intervals": intervals,
+        "evaluation_file": f"{version}.json",
     }
+    _save(bundle, evaluation, test_pred, df)
+    _log_mlflow(evaluation, bundle)
+    return evaluation
+
+
+def _save(bundle: dict, evaluation: dict, test_pred: pd.DataFrame, df: pd.DataFrame) -> None:
+    """Persist the deployed bundle, the frozen evaluation and the UI reference deals."""
+    eval_dir = settings.models_dir / "evaluation"
+    eval_dir.mkdir(parents=True, exist_ok=True)
+    with (eval_dir / bundle["evaluation_file"]).open("w") as fh:
+        json.dump(evaluation, fh, indent=2)
     joblib.dump(bundle, settings.models_dir / BUNDLE_NAME, compress=3)
+    test_pred.to_parquet(settings.models_dir / "test_predictions.parquet", index=False)
+    # Comparable deals for the UI: recent deals only, small enough to ship.
+    reference = df[df["deal_date"] >= pd.Timestamp("2023-01-01")]
     reference[
         ["deal_date", "city", "gush", "property_type", "area_sqm", "rooms", "year_built", "price"]
     ].to_parquet(settings.models_dir / "reference_deals.parquet", index=False)
-    test.to_parquet(settings.models_dir / "test_predictions.parquet", index=False)
-    segments.to_csv(settings.models_dir / "segments.csv", index=False)
-    with (settings.models_dir / "metrics.json").open("w") as fh:
-        json.dump(
-            {
-                "split": split_info,
-                "test": results,
-                "interval_coverage_by_city": coverage.to_dict(orient="records"),
-                "interval_fallback_strata": [list(k) for k in intervals.fallback_],
-            },
-            fh,
-            indent=2,
-        )
-    logger.info("saved model bundle to %s", settings.models_dir)
+    logger.info("saved model bundle and %s to %s", bundle["evaluation_file"], settings.models_dir)
+
+
+def _log_mlflow(evaluation: dict, bundle: dict) -> None:
+    """Log the frozen evaluation and the deployed model's metadata to MLflow."""
+    mlflow.set_tracking_uri(settings.mlflow_uri)
+    mlflow.set_experiment("israel-housing-price")
+    with mlflow.start_run(run_name=f"evaluation_{evaluation['version']}"):
+        mlflow.log_params({**evaluation["params"], "optuna_trials": evaluation["optuna_trials"]})
+        for mode, res in evaluation["results"].items():
+            if isinstance(res, dict):
+                for name, m in res.items():
+                    mlflow.log_metrics({f"{mode}.{name}.{k}": v for k, v in m.items()})
+        mlflow.log_dict(evaluation, "evaluation.json")
+        mlflow.set_tag("deployed_trained_until", bundle["trained_until"])
 
 
 def main() -> None:
@@ -333,7 +427,7 @@ def main() -> None:
     parser.add_argument("--trials", type=int, default=None, help="Optuna trials")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run(args.trials)
+    run(n_trials=args.trials)
 
 
 if __name__ == "__main__":

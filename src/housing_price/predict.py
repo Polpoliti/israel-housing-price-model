@@ -7,6 +7,7 @@ predicts log price, so a contribution ``c`` multiplies the price by ``exp(c)``.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -79,6 +80,17 @@ def load_bundle(path: Path | None = None) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing, run `make train` first")
     return joblib.load(path)
+
+
+def load_evaluation(bundle: dict | None = None) -> dict:
+    """Read the frozen test-set evaluation that the bundle points to.
+
+    These metrics come from a model trained only on deals before the test window;
+    the deployed model in the bundle was refit afterwards on all data.
+    """
+    bundle = bundle or load_bundle()
+    path = settings.models_dir / "evaluation" / bundle["evaluation_file"]
+    return json.loads(path.read_text())
 
 
 def to_frame(

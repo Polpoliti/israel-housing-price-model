@@ -25,7 +25,6 @@ jobs:
         with:
           name: model-${{ github.run_id }}
           path: |
-            models/metrics.json
-            models/segments.csv
+            models/evaluation/
             models/model.joblib
             reports/figures/

@@ -7,7 +7,6 @@ FastAPI service instead (this is how docker compose wires the two containers).
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from datetime import date
@@ -21,7 +20,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from housing_price.config import CITIES, settings
-from housing_price.predict import predict_one
+from housing_price.predict import load_bundle, load_evaluation, predict_one
 
 USE_API = os.getenv("HOUSING_USE_API") == "1"
 REPO_URL = "https://github.com/Polpoliti/israel-housing-price-model"
@@ -66,6 +65,7 @@ html, body, [class*="css"], .stMarkdown, button, input {{ font-family: {FONT}; }
                letter-spacing: 0.06em; font-weight: 600; }}
 .hero-kpi .v {{ font-size: 1.45rem; font-weight: 700; color: #fff; line-height: 1.3; }}
 .hero-kpi .s {{ font-size: 0.75rem; color: #b9cfe4; }}
+.hero-foot {{ font-size: 0.78rem; color: #9fc3e6; margin-top: 0.9rem; }}
 
 .step {{ font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
         color: {ACCENT}; margin-bottom: 0.2rem; }}
@@ -128,9 +128,21 @@ def reference_deals() -> pd.DataFrame:
 
 
 @st.cache_data
-def model_metrics() -> dict:
-    """Test-set metrics written at training time."""
-    return json.loads((settings.models_dir / "metrics.json").read_text())
+def evaluation() -> dict:
+    """Frozen test-set evaluation (model trained before the test window, see train.py)."""
+    return load_evaluation()
+
+
+@st.cache_data
+def deployed_until() -> str:
+    """Date of the latest deal the deployed model was trained on."""
+    return load_bundle()["trained_until"]
+
+
+def city_eval(mode: str, city: str) -> dict:
+    """Held-out metrics for one city and mode ('with_gush' or 'city_level')."""
+    rows = [r for r in evaluation()["by_city"] if r["mode"] == mode and r["city"] == city]
+    return rows[0]
 
 
 def get_prediction(payload: dict) -> dict:
@@ -198,9 +210,14 @@ def note(text: str) -> None:
 
 # --- Hero ---------------------------------------------------------------------------
 
-metrics = model_metrics()
-lgbm = metrics["test"]["lightgbm"]
-split = metrics["split"]
+ev = evaluation()
+win = ev["windows"]
+gush_m = ev["results"]["with_gush"]["lightgbm"]
+city_m = ev["results"]["city_level"]["lightgbm"]
+total_deals = win["train"]["rows"] + win["test"]["rows"]
+test_n = win["test"]["rows"]
+live_until = pd.Timestamp(deployed_until())
+eval_until = pd.Timestamp(win["train"]["end"])
 st.markdown(
     f"""
 <div class="hero">
@@ -209,19 +226,22 @@ st.markdown(
   <p>Estimate what an existing apartment in one of Israel's 10 largest cities would sell for,
   see exactly what drives the price, and compare it with real recent deals.</p>
   <div class="hero-kpis">
-    <div class="hero-kpi"><div class="k">Training data</div>
-      <div class="v">{split["train_rows"] + split["test_rows"]:,}</div>
-      <div class="s">real deals, 2019-2026</div></div>
-    <div class="hero-kpi"><div class="k">Median error</div>
-      <div class="v">{lgbm["median_ape"]:.1f}%</div>
-      <div class="s">on {split["test_rows"]:,} unseen 2026 deals</div></div>
-    <div class="hero-kpi"><div class="k">Within 10%</div>
-      <div class="v">{lgbm["within_10pct"]:.0f}%</div>
-      <div class="s">of test-set estimates</div></div>
-    <div class="hero-kpi"><div class="k">vs. best baseline</div>
-      <div class="v">{metrics["test"]["ridge"]["mape"] - lgbm["mape"]:.1f} pt</div>
-      <div class="s">lower MAPE than regression</div></div>
+    <div class="hero-kpi"><div class="k">Data</div>
+      <div class="v">{total_deals:,}</div>
+      <div class="s">real deals, 2019 to {live_until:%b %Y}</div></div>
+    <div class="hero-kpi"><div class="k">Median error · with gush</div>
+      <div class="v">{gush_m["median_ape"]:.1f}%</div>
+      <div class="s">on {test_n:,} unseen deals</div></div>
+    <div class="hero-kpi"><div class="k">Median error · city only</div>
+      <div class="v">{city_m["median_ape"]:.1f}%</div>
+      <div class="s">same deals, no gush entered</div></div>
+    <div class="hero-kpi"><div class="k">80% range coverage</div>
+      <div class="v">{gush_m["interval_coverage"]:.0f}% · {city_m["interval_coverage"]:.0f}%</div>
+      <div class="s">with gush · city only</div></div>
   </div>
+  <div class="hero-foot">Tested on deals from {win["test"]["start"]} to {win["test"]["end"]}
+  with a model trained only on earlier deals (up to {eval_until:%b %Y}). The live model was
+  then retrained on all deals through {live_until:%d %b %Y}.</div>
 </div>
 """,
     unsafe_allow_html=True,
@@ -257,7 +277,7 @@ with form_col, st.container(border=True):
     st.markdown(
         f"""
 <div class="note" style="font-size:0.84rem; padding-bottom:0.6rem">
-<b>1. Data.</b> {split["train_rows"] + split["test_rows"]:,} official sales of existing
+<b>1. Data.</b> {total_deals:,} official sales of existing
 apartments since 2019, cleaned of partial shares, bulk deals and pre-sales.<br><br>
 <b>2. Model.</b> LightGBM, tuned with Optuna and tested on the most recent 6 months it never
 saw, so the error reflects how it prices <i>future</i> deals.<br><br>
@@ -310,6 +330,9 @@ scope = city
 if gush_used and (similar["gush"] == gush).sum() >= 10:
     similar, scope = similar[similar["gush"] == gush], f"gush {gush}"
 
+mode_key = "with_gush" if gush_used else "city_level"
+held_out = city_eval(mode_key, city)
+range_cov = held_out["interval_coverage"]
 pill = "up" if vs_city >= 0 else "down"
 tip = (
     ""
@@ -325,10 +348,13 @@ with result_col, st.container(border=True):
 <div class="price">₪{result["price"]:,.0f}</div>
 <div class="price-sub">{TYPE_LABELS[property_type]} · {area} m² · {rooms:g} rooms · built
 {year_built} · {scope}</div>
+<div class="price-sub" style="font-size:0.8rem">Typical error for {
+            "gush-level" if gush_used else "city-level"
+        } estimates in {city}: {held_out["median_ape"]:.1f}% (median, held-out deals)</div>
 <div class="range-wrap">
   <div class="range-bar"><div class="range-dot"></div></div>
   <div class="range-ends"><span><b>{fmt_price(result["price_low"])}</b> low</span>
-    <span>Likely range · 80% of past estimates fell inside</span>
+    <span>80% range · {range_cov:.0f}% of held-out {city} deals fell inside</span>
     <span>high <b>{fmt_price(result["price_high"])}</b></span></div>
 </div>
 <div class="stats">
@@ -489,37 +515,53 @@ with tab_market, st.container(border=True):
     note(f"{city} is highlighted. The dotted line is this apartment's estimated price per m².")
 
 with tab_model, st.container(border=True):
-    test = metrics["test"]
+    res = ev["results"]
+
+    def model_card(key: str, title: str, sub: str, highlight: bool = False) -> str:
+        g, c = res["with_gush"][key], res["city_level"][key]
+        style = f' style="border-color:{ACCENT}; background:#f6f9fc"' if highlight else ""
+        color = f' style="color:{ACCENT}"' if highlight else ""
+        return (
+            f'<div class="metric-card"{style}><div class="k">{title}</div>'
+            f'<div class="v"{color}>{g["mape"]:.1f}%</div>'
+            f'<div class="s">MAPE with gush · {c["mape"]:.1f}% city-level · {sub}</div></div>'
+        )
+
     st.markdown(
-        f"""
-<div class="metric-cards">
-  <div class="metric-card"><div class="k">Median price/m² of the block</div>
-    <div class="v">{test["median_ppsqm"]["mape"]:.1f}%</div>
-    <div class="s">MAPE · simple baseline</div></div>
-  <div class="metric-card"><div class="k">Ridge regression</div>
-    <div class="v">{test["ridge"]["mape"]:.1f}%</div>
-    <div class="s">MAPE · linear baseline</div></div>
-  <div class="metric-card" style="border-color:{ACCENT}; background:#f6f9fc">
-    <div class="k">LightGBM (this model)</div>
-    <div class="v" style="color:{ACCENT}">{lgbm["mape"]:.1f}%</div>
-    <div class="s">MAPE · median error {lgbm["median_ape"]:.1f}%</div></div>
-</div>
-""",
+        '<div class="metric-cards">'
+        + model_card("median_ppsqm", "Block median, trend-adjusted", "baseline")
+        + model_card("ridge", "Ridge regression", "baseline")
+        + model_card("lightgbm", "LightGBM (this model)", "main model", highlight=True)
+        + "</div>",
         unsafe_allow_html=True,
     )
+    gush_cities = sorted(
+        (r for r in ev["by_city"] if r["mode"] == "with_gush"), key=lambda r: r["mape"]
+    )
+    best, worst = gush_cities[0], gush_cities[-1]
     st.markdown(
         f"""
-**How it was tested.** The model was trained on {split["train_rows"]:,} deals up to
-{split["test_start"][:7]} and tested on the next {split["test_rows"]:,} deals
-({split["test_start"]} to {split["test_end"]}), which it never saw. A time-based split
-measures how well it prices *future* deals, which is how it would be used.
+**How it was tested.** Every number on this page comes from one frozen evaluation: a model
+trained only on the {win["train"]["rows"]:,} deals up to {win["train"]["end"]}, scored on the
+next {test_n:,} deals ({win["test"]["start"]} to {win["test"]["end"]}), which it never saw.
+Each deal is scored twice: with its gush, and with the gush hidden, as when a user leaves it
+empty. The live model uses the same settings, retrained afterwards on all deals through
+{live_until:%d %b %Y}; it is not re-scored, because it has seen the test months.
 
-**Data.** Whole-apartment sales of existing apartments in Israel's 10 largest cities since 2019,
-from the Israel Tax Authority register. Partial shares, bulk deals and pre-sales are excluded.
+**Likely range.** Split-conformal: a model trained before {win["calibration"]["start"]} was
+scored on {win["calibration"]["start"]} to {win["calibration"]["end"]}, and its errors (in log
+space, so the range can be asymmetric) give the 80% range per city and per mode. On the test
+deals the range held {gush_m["interval_coverage"]:.0f}% of prices with the gush and
+{city_m["interval_coverage"]:.0f}% at city level.
+
+**Data.** Whole-apartment sales in Israel's 10 largest cities since 2019, from the Israel Tax
+Authority register. Partial shares, bulk deals and pre-sales are excluded.
 
 **Limitations.** The register has no address, floor or condition, so two apartments in the
-same block can differ more than the model knows. Accuracy is best in mid-market cities
-(about 8% MAPE in Holon and Petah Tikva) and weakest in Jerusalem (16%).
+same block can differ more than the model knows. Accuracy with the gush is best in
+{best["city"]} ({best["mape"]:.1f}% MAPE) and weakest in {worst["city"]}
+({worst["mape"]:.1f}%). Tree models cannot extrapolate the market trend: every date after
+{live_until:%b %Y} is priced at the {live_until:%b %Y} market level.
 """
     )
 
