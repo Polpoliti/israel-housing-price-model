@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     raw_dir: Path = PROJECT_ROOT / "data" / "raw"
     processed_dir: Path = PROJECT_ROOT / "data" / "processed"
     models_dir: Path = PROJECT_ROOT / "models"
-    mlflow_uri: str = f"file:{PROJECT_ROOT / 'mlruns'}"
+    mlflow_uri: str = f"sqlite:///{PROJECT_ROOT / 'mlflow.db'}"
 
     # Modelling window and split
     min_deal_year: int = 2019

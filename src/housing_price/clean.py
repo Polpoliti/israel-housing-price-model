@@ -41,7 +41,9 @@ def load_raw(cities: dict[int, str] | None = None) -> pd.DataFrame:
             raise FileNotFoundError(f"{path} is missing, run `make data` first")
         df = pd.read_csv(path, dtype=str, usecols=RAW_COLUMNS, encoding="utf-8-sig")
         RAW_SCHEMA.validate(df)
-        frames.append(df)
+        # The source filter matches substrings (code 70 also returns 7000, 8700, ...),
+        # so keep only the exact settlement code.
+        frames.append(df.loc[df["settlement_code"] == str(code)])
     return pd.concat(frames, ignore_index=True)
 
 
@@ -49,6 +51,21 @@ def _drop(df: pd.DataFrame, mask: pd.Series, reason: str) -> pd.DataFrame:
     """Drop rows where ``mask`` is True and log how many went."""
     logger.info("%-45s -%7d rows (%d left)", reason, int(mask.sum()), int((~mask).sum()))
     return df.loc[~mask]
+
+
+def drop_incomplete_months(df: pd.DataFrame, min_share: float = 0.5) -> pd.DataFrame:
+    """Drop trailing months whose deal count is below ``min_share`` of the typical month.
+
+    Deals reach the register weeks or months after signing, so the last months
+    of any snapshot are incomplete and skewed toward deals that were reported fast.
+    """
+    months = df["deal_date"].dt.to_period("M")
+    counts = months.value_counts().sort_index()
+    typical = counts.iloc[-13:-1].median() if len(counts) > 1 else counts.iloc[0]
+    last_complete = counts.index[-1]
+    while counts.get(last_complete, 0) < min_share * typical:
+        last_complete -= 1
+    return _drop(df, months > last_complete, f"reporting lag (after {last_complete})")
 
 
 def clean(raw: pd.DataFrame, min_year: int | None = None) -> pd.DataFrame:
@@ -95,6 +112,7 @@ def clean(raw: pd.DataFrame, min_year: int | None = None) -> pd.DataFrame:
     df.loc[bad_year, "year_built"] = float("nan")
     logger.info("year_built unknown on %d rows (kept, set to NaN)", int(bad_year.sum()))
 
+    df = drop_incomplete_months(df)
     df = df.drop(columns="portion").sort_values("deal_date").reset_index(drop=True)
     df[["area_sqm", "rooms", "price", "year_built"]] = df[
         ["area_sqm", "rooms", "price", "year_built"]
