@@ -1,30 +1,86 @@
 name: Monthly data refresh
 
-# Re-downloads the deals register, retrains, and publishes the new metrics as an
-# artifact. The model is not committed automatically: a human reviews the metrics first.
+# Re-downloads the deals register, retrains, re-runs the frozen evaluation, and
+# deploys the new model only if the metric gate passes. Streamlit Community Cloud
+# redeploys the app on every push to main, so "deploy" here means "commit the new
+# model files". A failed gate leaves the deployed model untouched and fails the run.
 on:
   schedule:
     - cron: "17 3 2 * *"  # 03:17 UTC on the 2nd of every month
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run everything and the gate, but do not commit the new model"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monthly-refresh
+  cancel-in-progress: false
 
 jobs:
-  retrain:
+  refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+
+      - name: Remember the deployed evaluation
+        id: before
+        run: |
+          file=$(uv run python -c "import joblib; print(joblib.load('models/model.joblib')['evaluation_file'])")
+          cp "models/evaluation/$file" /tmp/previous_evaluation.json
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
       - name: Download and clean
-        run: make data
-      - name: Train
+        run: |
+          uv run python -m housing_price.ingest --force
+          uv run python -m housing_price.clean
+
+      - name: Train, evaluate, refit
         env:
           HOUSING_OPTUNA_TRIALS: "20"
         run: make train
+
+      - name: Check for new data
+        id: after
+        run: |
+          file=$(uv run python -c "import joblib; print(joblib.load('models/model.joblib')['evaluation_file'])")
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          if [ "$file" = "${{ steps.before.outputs.file }}" ]; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "No new complete month in the register; the test window is unchanged." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Metric gate
+        if: steps.after.outputs.new == 'true'
+        run: |
+          set -o pipefail
+          uv run python -m housing_price.gate /tmp/previous_evaluation.json \
+            "models/evaluation/${{ steps.after.outputs.file }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: model-${{ github.run_id }}
+          name: refresh-${{ github.run_id }}
           path: |
             models/evaluation/
-            models/model.joblib
             reports/figures/
+
+      - name: Deploy (commit the new model)
+        if: >-
+          steps.after.outputs.new == 'true' &&
+          (github.event_name == 'schedule' || inputs.dry_run == false)
+        run: |
+          git config user.name "Ariel Politi"
+          git config user.email "polpoliti@users.noreply.github.com"
+          git add models/model.joblib models/reference_deals.parquet models/evaluation reports/figures
+          git commit -m "chore(model): monthly refresh, evaluation ${{ steps.after.outputs.file }}"
+          git push
