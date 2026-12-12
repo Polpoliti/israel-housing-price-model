@@ -1,4 +1,4 @@
-.PHONY: help setup data train eda report test lint format run api app mlflow docker clean
+.PHONY: help setup data train evaluate backtest eda report test lint format run api app mlflow docker clean
 
 help:  ## Show available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -11,9 +11,16 @@ data:  ## Download raw deals (cached) and build the clean table
 	uv run python -m housing_price.ingest
 	uv run python -m housing_price.clean
 
-train:  ## Train baselines + LightGBM, log to MLflow, save the model and figures
+train:  ## Tune, calibrate, run the frozen evaluation, refit; save model and figures
 	uv run python -m housing_price.train
+	uv run python -m housing_price.eval_report
 	uv run python -m housing_price.report
+
+evaluate:  ## Rebuild the evaluation details (deciles, worst misses) from the frozen run
+	uv run python -m housing_price.eval_report
+
+backtest:  ## Rolling-origin backtest over the last 5 six-month windows
+	uv run python -m housing_price.backtest
 
 eda:  ## Build and execute the EDA notebook
 	uv run python notebooks/build_eda.py

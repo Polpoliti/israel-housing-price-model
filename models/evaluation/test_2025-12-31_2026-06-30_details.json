@@ -1,0 +1,657 @@
+{
+  "version": "test_2025-12-31_2026-06-30",
+  "by_true_price_decile": {
+    "with_gush": [
+      {
+        "decile": 1,
+        "price_from": 266770.0,
+        "price_to": 1100000.0,
+        "n": 756,
+        "mape": 24.60906253865427,
+        "median_ape": 10.655399098356492,
+        "median_bias_pct": 3.6728940381499653,
+        "interval_coverage": 74.47089947089947
+      },
+      {
+        "decile": 2,
+        "price_from": 1105000.0,
+        "price_to": 1500000.0,
+        "n": 716,
+        "mape": 12.869857169579355,
+        "median_ape": 7.958242927174456,
+        "median_bias_pct": 2.143863975504101,
+        "interval_coverage": 78.91061452513966
+      },
+      {
+        "decile": 3,
+        "price_from": 1506240.0,
+        "price_to": 1780000.0,
+        "n": 713,
+        "mape": 9.895407983302958,
+        "median_ape": 6.216571026968489,
+        "median_bias_pct": 1.2470197783473802,
+        "interval_coverage": 85.55399719495091
+      },
+      {
+        "decile": 4,
+        "price_from": 1783000.0,
+        "price_to": 2025000.0,
+        "n": 726,
+        "mape": 8.834966577735864,
+        "median_ape": 6.0359335851593015,
+        "median_bias_pct": 0.6529610161267296,
+        "interval_coverage": 85.53719008264463
+      },
+      {
+        "decile": 5,
+        "price_from": 2026979.0,
+        "price_to": 2280000.0,
+        "n": 721,
+        "mape": 8.298084835175777,
+        "median_ape": 5.99137632014472,
+        "median_bias_pct": 0.2664770271761263,
+        "interval_coverage": 86.26907073509015
+      },
+      {
+        "decile": 6,
+        "price_from": 2284000.0,
+        "price_to": 2560000.0,
+        "n": 727,
+        "mape": 8.628816019917522,
+        "median_ape": 5.895504930269317,
+        "median_bias_pct": 0.12190192287069301,
+        "interval_coverage": 86.93259972489685
+      },
+      {
+        "decile": 7,
+        "price_from": 2564592.0,
+        "price_to": 2900000.0,
+        "n": 762,
+        "mape": 10.022219839832253,
+        "median_ape": 7.533708548549292,
+        "median_bias_pct": 0.11783058121934697,
+        "interval_coverage": 83.07086614173228
+      },
+      {
+        "decile": 8,
+        "price_from": 2906809.0,
+        "price_to": 3350000.0,
+        "n": 698,
+        "mape": 10.0037916622339,
+        "median_ape": 7.292573130390739,
+        "median_bias_pct": -1.0191548615856472,
+        "interval_coverage": 83.2378223495702
+      },
+      {
+        "decile": 9,
+        "price_from": 3354260.0,
+        "price_to": 4100000.0,
+        "n": 734,
+        "mape": 9.993751084069016,
+        "median_ape": 7.119664151612912,
+        "median_bias_pct": -2.904999213473358,
+        "interval_coverage": 82.9700272479564
+      },
+      {
+        "decile": 10,
+        "price_from": 4110000.0,
+        "price_to": 28500000.0,
+        "n": 710,
+        "mape": 14.102975903531526,
+        "median_ape": 10.48437223581325,
+        "median_bias_pct": -5.830996984783071,
+        "interval_coverage": 74.78873239436619
+      }
+    ],
+    "city_level": [
+      {
+        "decile": 1,
+        "price_from": 266770.0,
+        "price_to": 1100000.0,
+        "n": 756,
+        "mape": 28.194358544446217,
+        "median_ape": 13.288286435831964,
+        "median_bias_pct": 5.493293140926802,
+        "interval_coverage": 75.79365079365078
+      },
+      {
+        "decile": 2,
+        "price_from": 1105000.0,
+        "price_to": 1500000.0,
+        "n": 716,
+        "mape": 15.47008974176381,
+        "median_ape": 9.876179218043433,
+        "median_bias_pct": 1.8789581757081786,
+        "interval_coverage": 83.93854748603353
+      },
+      {
+        "decile": 3,
+        "price_from": 1506240.0,
+        "price_to": 1780000.0,
+        "n": 713,
+        "mape": 12.528031947849788,
+        "median_ape": 8.13592704480738,
+        "median_bias_pct": 0.9733154291571733,
+        "interval_coverage": 87.09677419354838
+      },
+      {
+        "decile": 4,
+        "price_from": 1783000.0,
+        "price_to": 2025000.0,
+        "n": 726,
+        "mape": 13.286937855683604,
+        "median_ape": 9.76435369573299,
+        "median_bias_pct": 2.4277202347840365,
+        "interval_coverage": 87.05234159779614
+      },
+      {
+        "decile": 5,
+        "price_from": 2026979.0,
+        "price_to": 2280000.0,
+        "n": 721,
+        "mape": 11.438092342940084,
+        "median_ape": 7.971641563259252,
+        "median_bias_pct": 1.7730248985590835,
+        "interval_coverage": 89.04299583911235
+      },
+      {
+        "decile": 6,
+        "price_from": 2284000.0,
+        "price_to": 2560000.0,
+        "n": 727,
+        "mape": 13.116942833995655,
+        "median_ape": 8.335149250176444,
+        "median_bias_pct": 1.0383400668023457,
+        "interval_coverage": 84.73177441540578
+      },
+      {
+        "decile": 7,
+        "price_from": 2564592.0,
+        "price_to": 2900000.0,
+        "n": 762,
+        "mape": 13.508131420287315,
+        "median_ape": 9.939076337720183,
+        "median_bias_pct": 0.22105920089111608,
+        "interval_coverage": 83.85826771653542
+      },
+      {
+        "decile": 8,
+        "price_from": 2906809.0,
+        "price_to": 3350000.0,
+        "n": 698,
+        "mape": 15.530957736050846,
+        "median_ape": 10.829091703481774,
+        "median_bias_pct": -1.0531545267037146,
+        "interval_coverage": 80.08595988538681
+      },
+      {
+        "decile": 9,
+        "price_from": 3354260.0,
+        "price_to": 4100000.0,
+        "n": 734,
+        "mape": 14.445688740395662,
+        "median_ape": 10.786436399740126,
+        "median_bias_pct": -5.164742913532111,
+        "interval_coverage": 81.33514986376021
+      },
+      {
+        "decile": 10,
+        "price_from": 4110000.0,
+        "price_to": 28500000.0,
+        "n": 710,
+        "mape": 22.29910844446453,
+        "median_ape": 19.6608044506351,
+        "median_bias_pct": -14.943314532795732,
+        "interval_coverage": 68.59154929577464
+      }
+    ]
+  },
+  "by_predicted_decile": {
+    "with_gush": [
+      {
+        "decile": 1,
+        "price_from": 301872.64539740316,
+        "price_to": 1101525.2093870617,
+        "n": 727,
+        "mape": 13.516214637113483,
+        "median_ape": 10.26953155629819,
+        "median_bias_pct": -1.810573107005331,
+        "interval_coverage": 77.44154057771664
+      },
+      {
+        "decile": 2,
+        "price_from": 1101655.1028988145,
+        "price_to": 1530879.0977767168,
+        "n": 726,
+        "mape": 10.580304858778543,
+        "median_ape": 7.229457552704502,
+        "median_bias_pct": -1.2884495663374296,
+        "interval_coverage": 85.81267217630854
+      },
+      {
+        "decile": 3,
+        "price_from": 1532105.6030089885,
+        "price_to": 1793171.5643432704,
+        "n": 726,
+        "mape": 10.184866566242954,
+        "median_ape": 6.445345431191497,
+        "median_bias_pct": -0.939829268078729,
+        "interval_coverage": 83.05785123966942
+      },
+      {
+        "decile": 4,
+        "price_from": 1793234.8686117583,
+        "price_to": 2031252.8943358238,
+        "n": 726,
+        "mape": 10.693073110054145,
+        "median_ape": 6.25247189047746,
+        "median_bias_pct": 0.1399141943305704,
+        "interval_coverage": 81.26721763085399
+      },
+      {
+        "decile": 5,
+        "price_from": 2032248.3676881283,
+        "price_to": 2273020.516559276,
+        "n": 727,
+        "mape": 9.839707404073653,
+        "median_ape": 6.387017119612201,
+        "median_bias_pct": -0.25253474633346595,
+        "interval_coverage": 83.49381017881706
+      },
+      {
+        "decile": 6,
+        "price_from": 2273688.133695745,
+        "price_to": 2536852.7609393587,
+        "n": 726,
+        "mape": 9.931436691306098,
+        "median_ape": 6.515720730314056,
+        "median_bias_pct": 0.14736810791912136,
+        "interval_coverage": 84.84848484848484
+      },
+      {
+        "decile": 7,
+        "price_from": 2537019.3220608463,
+        "price_to": 2885013.0364954076,
+        "n": 726,
+        "mape": 10.362791428625522,
+        "median_ape": 6.799063993260687,
+        "median_bias_pct": 0.5574303163953354,
+        "interval_coverage": 82.09366391184572
+      },
+      {
+        "decile": 8,
+        "price_from": 2885027.1792650977,
+        "price_to": 3319273.9101067926,
+        "n": 726,
+        "mape": 10.714140825988922,
+        "median_ape": 8.275112740265655,
+        "median_bias_pct": -0.3929503004004964,
+        "interval_coverage": 84.43526170798899
+      },
+      {
+        "decile": 9,
+        "price_from": 3319406.8829622357,
+        "price_to": 3932090.3118128986,
+        "n": 727,
+        "mape": 12.584747027222212,
+        "median_ape": 7.573242798948872,
+        "median_bias_pct": 0.5479428258092334,
+        "interval_coverage": 78.95460797799174
+      },
+      {
+        "decile": 10,
+        "price_from": 3935852.0955976225,
+        "price_to": 32581868.041955933,
+        "n": 726,
+        "mape": 19.329787242814213,
+        "median_ape": 8.821245108995788,
+        "median_bias_pct": 1.4329316372260537,
+        "interval_coverage": 80.16528925619835
+      }
+    ],
+    "city_level": [
+      {
+        "decile": 1,
+        "price_from": 281416.35978326784,
+        "price_to": 1104720.40549642,
+        "n": 727,
+        "mape": 16.40944619122002,
+        "median_ape": 12.71364990360983,
+        "median_bias_pct": -2.3517454191679277,
+        "interval_coverage": 79.09215955983494
+      },
+      {
+        "decile": 2,
+        "price_from": 1104978.5861382736,
+        "price_to": 1524938.751209658,
+        "n": 728,
+        "mape": 14.092277079228477,
+        "median_ape": 9.926926623767946,
+        "median_bias_pct": -2.4580815605433957,
+        "interval_coverage": 85.85164835164835
+      },
+      {
+        "decile": 3,
+        "price_from": 1525487.9529769367,
+        "price_to": 1791459.9576021552,
+        "n": 724,
+        "mape": 11.006636964646733,
+        "median_ape": 8.063791252882048,
+        "median_bias_pct": -1.115262968433428,
+        "interval_coverage": 87.84530386740332
+      },
+      {
+        "decile": 4,
+        "price_from": 1791961.742584056,
+        "price_to": 2060076.5390978316,
+        "n": 726,
+        "mape": 13.954849437466693,
+        "median_ape": 9.02618072343621,
+        "median_bias_pct": 0.04926283989858948,
+        "interval_coverage": 82.23140495867769
+      },
+      {
+        "decile": 5,
+        "price_from": 2060392.2950402303,
+        "price_to": 2290526.2890624558,
+        "n": 733,
+        "mape": 12.190144827440525,
+        "median_ape": 8.464666191989147,
+        "median_bias_pct": -0.03354157358801402,
+        "interval_coverage": 84.03819918144612
+      },
+      {
+        "decile": 6,
+        "price_from": 2291491.4410311077,
+        "price_to": 2559906.1175444648,
+        "n": 720,
+        "mape": 12.631550735671798,
+        "median_ape": 8.862057194358396,
+        "median_bias_pct": 0.5784743362375999,
+        "interval_coverage": 85.55555555555556
+      },
+      {
+        "decile": 7,
+        "price_from": 2561160.6827933397,
+        "price_to": 2885120.0076728472,
+        "n": 726,
+        "mape": 15.685556655553178,
+        "median_ape": 10.915487303183127,
+        "median_bias_pct": 0.3552610495660913,
+        "interval_coverage": 80.85399449035813
+      },
+      {
+        "decile": 8,
+        "price_from": 2885391.7143618665,
+        "price_to": 3282015.3705757265,
+        "n": 726,
+        "mape": 15.06779515012938,
+        "median_ape": 11.246146526935778,
+        "median_bias_pct": 1.0078239035461123,
+        "interval_coverage": 79.61432506887053
+      },
+      {
+        "decile": 9,
+        "price_from": 3282802.5931173624,
+        "price_to": 3915626.3602420865,
+        "n": 726,
+        "mape": 21.147296507397535,
+        "median_ape": 11.544258441077815,
+        "median_bias_pct": 2.543446896632562,
+        "interval_coverage": 83.19559228650138
+      },
+      {
+        "decile": 10,
+        "price_from": 3917330.0902446117,
+        "price_to": 29055995.431462977,
+        "n": 727,
+        "mape": 27.955540381252586,
+        "median_ape": 18.046537994430423,
+        "median_bias_pct": 6.454952339327091,
+        "interval_coverage": 73.31499312242092
+      }
+    ]
+  },
+  "worst_misses_with_gush": [
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 125.0,
+      "rooms": 5.0,
+      "year_built": null,
+      "price": 389340.0,
+      "pred": 4426681.550330772,
+      "error_pct": 1036.9706555531855,
+      "likely_causes": [
+        "price/m\u00b2 is 12% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 119.0,
+      "rooms": 5.0,
+      "year_built": null,
+      "price": 478649.0,
+      "pred": 4149488.4280361254,
+      "error_pct": 766.9167653199162,
+      "likely_causes": [
+        "price/m\u00b2 is 15% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 99.0,
+      "rooms": 4.0,
+      "year_built": null,
+      "price": 428859.0,
+      "pred": 3550761.076309548,
+      "error_pct": 727.9553597591628,
+      "likely_causes": [
+        "price/m\u00b2 is 16% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 119.0,
+      "rooms": 5.0,
+      "year_built": null,
+      "price": 513245.0,
+      "pred": 4149488.4280361254,
+      "error_pct": 708.4810233000079,
+      "likely_causes": [
+        "price/m\u00b2 is 16% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 100.0,
+      "rooms": 4.0,
+      "year_built": null,
+      "price": 558229.0,
+      "pred": 3563716.4414081383,
+      "error_pct": 538.3968660546367,
+      "likely_causes": [
+        "price/m\u00b2 is 21% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2025-12-31",
+      "city": "Tel Aviv-Yafo",
+      "gush": 7104,
+      "type": "apartment",
+      "area_sqm": 111.0,
+      "rooms": 4.5,
+      "year_built": 2017,
+      "price": 992000.0,
+      "pred": 5735396.008565717,
+      "error_pct": 478.1649202183183,
+      "likely_causes": [
+        "price/m\u00b2 is 19% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-01-25",
+      "city": "Tel Aviv-Yafo",
+      "gush": 6918,
+      "type": "apartment",
+      "area_sqm": 65.0,
+      "rooms": 3.0,
+      "year_built": 2020,
+      "price": 742000.0,
+      "pred": 4125274.2508843015,
+      "error_pct": 455.9668801730864,
+      "likely_causes": [
+        "price/m\u00b2 is 20% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-03-11",
+      "city": "Jerusalem",
+      "gush": 30082,
+      "type": "apartment",
+      "area_sqm": 61.0,
+      "rooms": 3.0,
+      "year_built": 1920,
+      "price": 523000.0,
+      "pred": 2716197.615133979,
+      "error_pct": 419.3494484003784,
+      "likely_causes": [
+        "price/m\u00b2 is 23% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-05-05",
+      "city": "Jerusalem",
+      "gush": 30610,
+      "type": "apartment",
+      "area_sqm": 119.0,
+      "rooms": 3.0,
+      "year_built": 1960,
+      "price": 359845.0,
+      "pred": 1822441.0646465302,
+      "error_pct": 406.45168465492924,
+      "likely_causes": [
+        "few past deals in this block (8)",
+        "price/m\u00b2 is 22% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-06-03",
+      "city": "Jerusalem",
+      "gush": 30343,
+      "type": "apartment",
+      "area_sqm": 99.0,
+      "rooms": 4.0,
+      "year_built": null,
+      "price": 762959.0,
+      "pred": 3550761.076309548,
+      "error_pct": 365.3934321909235,
+      "likely_causes": [
+        "price/m\u00b2 is 29% of the block median: possible non-market deal, poor condition, or a data-entry error",
+        "year built is missing"
+      ]
+    },
+    {
+      "date": "2026-05-20",
+      "city": "Tel Aviv-Yafo",
+      "gush": 6914,
+      "type": "apartment",
+      "area_sqm": 93.0,
+      "rooms": 4.0,
+      "year_built": 2019,
+      "price": 1506240.0,
+      "pred": 6988739.303492111,
+      "error_pct": 363.98577275149455,
+      "likely_causes": [
+        "price/m\u00b2 is 24% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-06-22",
+      "city": "Petah Tikva",
+      "gush": 6394,
+      "type": "apartment",
+      "area_sqm": 74.0,
+      "rooms": 4.0,
+      "year_built": 1970,
+      "price": 450000.0,
+      "pred": 1948838.983456916,
+      "error_pct": 333.07532965709237,
+      "likely_causes": [
+        "price/m\u00b2 is 27% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-03-26",
+      "city": "Netanya",
+      "gush": 9042,
+      "type": "apartment",
+      "area_sqm": 161.0,
+      "rooms": 4.0,
+      "year_built": 2015,
+      "price": 1292000.0,
+      "pred": 5533394.744653014,
+      "error_pct": 328.2813269855273,
+      "likely_causes": [
+        "price/m\u00b2 is 31% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-02-22",
+      "city": "Jerusalem",
+      "gush": 30413,
+      "type": "apartment",
+      "area_sqm": 49.0,
+      "rooms": 2.0,
+      "year_built": 1993,
+      "price": 398000.0,
+      "pred": 1704340.9794649098,
+      "error_pct": 328.22637674997736,
+      "likely_causes": [
+        "price/m\u00b2 is 26% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    },
+    {
+      "date": "2026-04-28",
+      "city": "Haifa",
+      "gush": 10925,
+      "type": "apartment",
+      "area_sqm": 73.0,
+      "rooms": 3.0,
+      "year_built": 1970,
+      "price": 266770.0,
+      "pred": 957749.9995110856,
+      "error_pct": 259.01713067851915,
+      "likely_causes": [
+        "price/m\u00b2 is 24% of the block median: possible non-market deal, poor condition, or a data-entry error"
+      ]
+    }
+  ],
+  "suspected_non_market_deals": {
+    "threshold_of_block_median": 0.4,
+    "n_suspect": 21,
+    "share_pct": 0.2891367203634862,
+    "mape_points_from_suspect": 1.2020511711583146,
+    "mape_without_suspect": 10.60239653163451,
+    "median_ape_without_suspect": 7.318967402717799
+  }
+}
