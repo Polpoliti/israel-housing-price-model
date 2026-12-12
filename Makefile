@@ -1,4 +1,4 @@
-.PHONY: help setup data train report test lint format run api app mlflow docker clean
+.PHONY: help setup data train eda report test lint format run api app mlflow docker clean
 
 help:  ## Show available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -14,6 +14,10 @@ data:  ## Download raw deals (cached) and build the clean table
 train:  ## Train baselines + LightGBM, log to MLflow, save the model and figures
 	uv run python -m housing_price.train
 	uv run python -m housing_price.report
+
+eda:  ## Build and execute the EDA notebook
+	uv run python notebooks/build_eda.py
+	uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb
 
 report:  ## Regenerate README figures from the saved model
 	uv run python -m housing_price.report
