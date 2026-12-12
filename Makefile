@@ -1,4 +1,4 @@
-.PHONY: help setup data train evaluate backtest eda report test lint format run api app mlflow docker clean
+.PHONY: help setup data train evaluate backtest api-docs eda report test lint format run api app mlflow docker clean
 
 help:  ## Show available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
