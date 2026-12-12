@@ -1,0 +1,90 @@
+# Decisions
+
+Each entry: what was decided, the alternatives, and why. Newest decisions are added at the bottom.
+
+## 1. Data source: over.org.il mirror of the Tax Authority register
+
+- **Decided:** download deals from the public CSV export of [over.org.il](https://www.over.org.il/projects/deals) ("Versions for the People"), which mirrors the Israel Tax Authority real-estate deals register (the same data shown on nadlan.gov.il).
+- **Alternatives:**
+  - nadlan.gov.il directly. Its `robots.txt` allows crawling, but the deals API requires a reCAPTCHA token per request. Getting around that would break the site's terms, so it was ruled out.
+  - data.gov.il. It has no deal-level real-estate dataset, only aggregates and unrelated housing programs.
+  - Kaggle datasets. They are older snapshots with unclear provenance.
+- **Why:** it is the same official data, public and without login. It can also be filtered per city, so each request is small. Requests are sequential, 5 seconds apart, and cached on disk, so `make data` downloads each city only once.
+
+## 2. Scope: 10 large cities, deals from 2019 onward
+
+- **Decided:** Tel Aviv-Yafo, Jerusalem, Haifa, Rishon LeZion, Petah Tikva, Ashdod, Netanya, Beer Sheva, Holon and Ramat Gan, from 2019 onward.
+- **Alternatives:** the whole country (3.2M rows, 1998 to today); a single city.
+- **Why:** these cities hold a large share of all deals. They also cover very different markets, from Beer Sheva to Tel Aviv, which makes the error-by-city analysis interesting. Data from before 2019 describes a different price level and adds little for estimating today's prices.
+
+## 3. The source filter matches substrings
+
+- **Found:** `settlement_code=70` (Ashdod) also returns Lod (7000), Ra'anana (8700) and others.
+- **Decided:** keep only the exact code in `clean.load_raw`. The raw cache keeps the full response, because the source's behaviour may change.
+
+## 4. What counts as a usable deal
+
+Each rule logs how many rows it removes (`make data` prints them).
+
+| Rule | Why |
+| --- | --- |
+| Only `דירה בבית קומות`, `דירת גן`, `דירת גג` | Offices, parking, land and houses are different markets. `מגורים` is too vague to trust. |
+| `portion == 1` | A partial share (inheritance, divorce) is not a market price for the unit. |
+| Drop bulk deals (same parcel, date and amount on several rows) | One contract for several units reports the total on each unit. |
+| Area 20–400 m², rooms 1–8, price 200K–40M NIS, price/m² 3K–200K NIS | Removes data entry errors. The limits are wide, so real luxury and small units stay in. |
+| `year_built` outside 1900 to deal year + 5 becomes NaN | `0` means unknown. LightGBM handles missing values natively, so the row is kept. |
+| Drop trailing months with less than 50% of a typical month's volume | Deals are reported with a lag of weeks to months. The newest months are incomplete and skewed toward deals reported quickly. |
+
+## 5. Location without addresses: target-encoded gush
+
+- **Problem:** the register has no street address or neighborhood, only the cadastral block (gush) and parcel (helka). Location is the strongest price driver.
+- **Decided:** use the gush as the location unit. Each gush is replaced by the smoothed mean log price per m² of its *training* deals, pulled toward the city mean when the gush has few deals: `(n·gush_mean + 20·city_mean) / (n + 20)`.
+- **Alternatives:**
+  - One-hot encoding or LightGBM's native categorical handling. With thousands of gushim, both tend to overfit.
+  - Geocoding each parcel through GovMap. That means hundreds of thousands of requests to a service without a clear API policy.
+- **Leakage guard:** the encoder is fit only on the training split. During tuning, a separate encoder is fit on the inner-train part, so validation prices never reach the features. `tests/test_features.py` checks this.
+
+## 6. Time-based split instead of a random split
+
+- **Decided:** the test set is the last 6 months of complete data. Optuna tunes on a second time split inside the training period.
+- **Why:** the model is used to price future deals. A random split puts deals from the same building and month in both train and test, which makes the score look better than it would be on new deals. A time split also measures drift in the market.
+
+## 7. Target: log price, L1 objective
+
+- **Decided:** predict `log(price)` with LightGBM's `regression_l1` objective.
+- **Why:** prices span from 0.3M to 20M+. On the log scale, errors are relative, so a 100K error counts more on a 1M apartment than on a 10M one, which matches how people judge an estimate. The L1 loss is robust to the outliers that survive cleaning. MAPE is the headline metric for the same reason.
+
+## 8. Baselines
+
+1. **Median price/m² × area**, using the gush median when the gush has at least 5 training deals, and the city median otherwise. This is roughly how an appraiser would get a first number.
+2. **Ridge regression** on the same features as LightGBM, with one-hot encoded categories.
+
+A model only earns its complexity if it clearly beats both.
+
+## 9. Explanations with LightGBM's built-in SHAP
+
+- **Decided:** per-request explanations use `predict(pred_contrib=True)`, which returns exact TreeSHAP values without running the `shap` library in the API. The `shap` library is used only for the global summary figure.
+- **Why:** this is fast and exact, with one less heavy dependency at serving time. Because the target is log price, each contribution `c` is shown as a `exp(c) − 1` percent effect. The effects multiply back to the predicted price, and a test checks that.
+
+## 10. Price range from real test errors
+
+- **Decided:** the UI's range is ±q, where q is the 80th percentile of relative error on the test set.
+- **Alternatives:** quantile regression models or conformal prediction.
+- **Why:** this is the simplest range that is honest. It is based on measured errors, so 80% of held-out deals fell inside it. Next step: compute it per city, since errors differ a lot between cities.
+
+## 11. Experiment tracking: MLflow with a local SQLite store
+
+- **Decided:** `sqlite:///mlflow.db`, with one run per model.
+- **Why:** MLflow 3 recommends a database store over the file store. It needs no server, and `make mlflow` opens the UI.
+
+## 12. Serving: one image, two services
+
+- **Decided:**
+  - One Docker image. docker compose runs it twice: once as the FastAPI service and once as the Streamlit UI that calls the API.
+  - On Streamlit Community Cloud, the UI loads the model in-process (`HOUSING_USE_API` unset), because that platform runs a single process.
+- **Why:** one image keeps the build simple, and the in-process mode makes free hosting possible without changing the code.
+
+## 13. The served model is the evaluated model
+
+- **Decided:** the saved model is the one trained up to the start of the test period, not a refit on all the data.
+- **Why:** the metrics in the README then describe exactly the model that is served. The cost is that the model lacks the last 6 months of market movement. Refitting on all data before deploying is an easy next step, once there is a separate holdout to check it.
