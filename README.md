@@ -2,7 +2,7 @@
 
 End-to-end ML system that estimates the sale price of an existing apartment in 10 large Israeli cities, explains each estimate with SHAP, and serves it through a FastAPI service and a Streamlit app.
 
-**Live demo:** _coming soon_
+**Live demo:** [israel-apartment-prices.streamlit.app](https://israel-apartment-prices.streamlit.app/)
 
 ![Streamlit demo](docs/streamlit_demo.png)
 
