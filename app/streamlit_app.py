@@ -82,6 +82,9 @@ html, body, [class*="css"], .stMarkdown, button, input {{ font-family: {FONT}; }
                letter-spacing: 0.06em; font-weight: 600; }}
 .hero-kpi .v {{ font-size: 1.45rem; font-weight: 700; color: #fff; line-height: 1.3; }}
 .hero-kpi .s {{ font-size: 0.75rem; color: #b9cfe4; }}
+.hero-badge {{ display: inline-block; font-size: 0.72rem; font-weight: 600; color: #d6e8fb;
+  border: 1px solid rgba(214,232,251,0.35); border-radius: 999px; padding: 0.15rem 0.6rem;
+  margin-left: 0.6rem; letter-spacing: 0; text-transform: none; }}
 .hero-foot {{ font-size: 0.78rem; color: #9fc3e6; margin-top: 0.9rem; }}
 
 .step {{ font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -267,12 +270,19 @@ gush_m = ev["results"]["with_gush"]["lightgbm"]
 city_m = ev["results"]["city_level"]["lightgbm"]
 total_deals = win["train"]["rows"] + win["test"]["rows"]
 test_n = win["test"]["rows"]
+BADGE_TIP = (
+    "Deals reach the register weeks to months after signing; "
+    "months that are still incomplete are left out."
+)
 live_until = pd.Timestamp(deployed_until())
 eval_until = pd.Timestamp(win["train"]["end"])
 st.markdown(
     f"""
 <div class="hero">
-  <div class="eyebrow">Machine learning · LightGBM + SHAP · Israel Tax Authority data</div>
+  <div class="eyebrow">Machine learning · LightGBM + SHAP · Israel Tax Authority data
+    <span class="hero-badge" title="{BADGE_TIP}">
+      Data updated through {live_until:%d %b %Y} · checked monthly</span>
+  </div>
   <h1>Israeli Apartment Price Estimator</h1>
   <p>Estimate what an existing apartment in one of Israel's 10 largest cities would sell for,
   see exactly what drives the price, and compare it with real recent deals.</p>
