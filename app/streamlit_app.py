@@ -7,6 +7,7 @@ FastAPI service instead (this is how docker compose wires the two containers).
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import date
@@ -37,6 +38,9 @@ mark_imported("housing_price")
 
 USE_API = os.getenv("HOUSING_USE_API") == "1"
 REPO_URL = "https://github.com/Polpoliti/israel-housing-price-model"
+# Series colours for the evaluation charts (validated for colour-vision deficiency).
+MODE_LABELS = {"with_gush": "With gush", "city_level": "City-level"}
+MODE_COLORS = {"with_gush": "#257de0", "city_level": "#f47230", "baseline": "#00b894"}
 TYPE_LABELS = {"apartment": "Apartment", "garden": "Garden apartment", "rooftop": "Rooftop"}
 
 # Model features grouped into the factors a buyer thinks in. SHAP values are
@@ -153,6 +157,20 @@ def deployed_until() -> str:
 
 
 @st.cache_data
+def evaluation_details() -> dict | None:
+    """Deciles, worst misses and outlier sensitivity of the frozen evaluation."""
+    path = settings.models_dir / "evaluation" / f"{evaluation()['version']}_details.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+@st.cache_data
+def backtest_results() -> dict | None:
+    """Rolling-origin backtest, if it has been run."""
+    path = settings.models_dir / "evaluation" / "backtest.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+@st.cache_data
 def gush_options(city: str) -> dict[int, str]:
     """Blocks the live model knows in ``city``, busiest first, labelled with recent prices."""
     known = load_bundle()["gush_by_city"].get(city, set())
@@ -207,11 +225,12 @@ def style(fig: go.Figure, height: int) -> go.Figure:
     """Apply the app's chart style."""
     fig.update_layout(
         height=height,
-        margin={"l": 8, "r": 16, "t": 8, "b": 8},
+        margin={"l": 8, "r": 16, "t": 36 if fig.layout.showlegend else 8, "b": 8},
         font={"family": FONT, "color": INK, "size": 12.5},
         plot_bgcolor="white",
         paper_bgcolor="white",
-        showlegend=False,
+        showlegend=bool(fig.layout.showlegend),
+        legend={"orientation": "h", "x": 0, "y": 1.0, "yanchor": "bottom", "title_text": ""},
         hoverlabel={"font_family": FONT, "bgcolor": "white"},
     )
     fig.update_xaxes(showgrid=False, zeroline=False, linecolor="#d1d5db", tickfont_color=MUTED)
@@ -222,6 +241,11 @@ def style(fig: go.Figure, height: int) -> go.Figure:
 def chart(fig: go.Figure, height: int) -> None:
     """Render a styled chart without the mode bar."""
     st.plotly_chart(style(fig, height), width="stretch", config={"displayModeBar": False})
+
+
+def half_year(end: str) -> str:
+    """'2026-06-30' -> 'H1 2026'."""
+    return f"H{1 if int(end[5:7]) <= 6 else 2} {end[:4]}"
 
 
 def card_header(title: str, subtitle: str = "") -> None:
@@ -450,7 +474,9 @@ with result_col, st.container(border=True):
     )
 
 st.markdown("")
-tab_deals, tab_market, tab_model = st.tabs(["Comparable deals", "City prices", "About the model"])
+tab_deals, tab_market, tab_eval, tab_model = st.tabs(
+    ["Comparable deals", "City prices", "Model evaluation", "About the model"]
+)
 
 with tab_deals:
     if similar.empty:
@@ -542,6 +568,229 @@ with tab_market, st.container(border=True):
     fig.update_yaxes(showgrid=False)
     chart(fig, 420)
     note(f"{city} is highlighted. The dotted line is this apartment's estimated price per m².")
+
+with tab_eval:
+    details, backtest = evaluation_details(), backtest_results()
+    note(
+        f"All figures: frozen evaluation on {test_n:,} deals from {win['test']['start']} to "
+        f"{win['test']['end']}, scored by models trained only on earlier deals. Blue: with the "
+        "gush. Orange: city-level (gush hidden). Hover for exact values."
+    )
+    rows = pd.DataFrame(ev["by_city"])
+    order = (
+        rows[rows["mode"] == "with_gush"]
+        .sort_values("median_ape", ascending=False)["city"]
+        .tolist()
+    )
+    c1, c2 = st.columns(2, gap="medium")
+    with c1, st.container(border=True):
+        card_header("Median error by city", "Half of estimates are closer than this")
+        fig = go.Figure()
+        for mode, label in MODE_LABELS.items():
+            part = rows[rows["mode"] == mode].set_index("city").loc[order]
+            fig.add_bar(
+                y=order,
+                x=part["median_ape"],
+                orientation="h",
+                name=label,
+                marker={"color": MODE_COLORS[mode], "cornerradius": 4},
+                customdata=np.c_[part["mape"], part["n"]],
+                hovertemplate=f"<b>%{{y}}</b> · {label}<br>median error %{{x:.1f}}%<br>"
+                "MAPE %{customdata[0]:.1f}% · %{customdata[1]:,} deals<extra></extra>",
+            )
+        fig.update_layout(barmode="group", bargap=0.3, bargroupgap=0.08, showlegend=True)
+        fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=GRID)
+        fig.update_yaxes(showgrid=False)
+        chart(fig, 420)
+    with c2, st.container(border=True):
+        card_header(
+            "80% range coverage by city",
+            "Share of real prices inside the range · dotted line: the 80% target",
+        )
+        fig = go.Figure()
+        fig.add_vline(x=80, line={"color": MUTED, "dash": "dot", "width": 1})
+        for mode, label in MODE_LABELS.items():
+            part = rows[rows["mode"] == mode].set_index("city").loc[order]
+            fig.add_scatter(
+                y=order,
+                x=part["interval_coverage"],
+                mode="markers",
+                name=label,
+                marker={
+                    "color": MODE_COLORS[mode],
+                    "size": 11,
+                    "line": {"color": "white", "width": 2},
+                },
+                customdata=part["median_interval_width_pct"],
+                hovertemplate=f"<b>%{{y}}</b> · {label}<br>coverage %{{x:.1f}}%<br>"
+                "median width %{customdata:.0f}% of the estimate<extra></extra>",
+            )
+        fig.update_layout(showlegend=True)
+        fig.update_xaxes(ticksuffix="%", range=[60, 100], showgrid=True, gridcolor=GRID)
+        fig.update_yaxes(showgrid=False)
+        chart(fig, 420)
+
+    with st.expander("Show the numbers by city"):
+        table = rows.pivot(index="city", columns="mode")
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Median error, gush": table[("median_ape", "with_gush")].map("{:.1f}%".format),
+                    "Median error, city": table[("median_ape", "city_level")].map("{:.1f}%".format),
+                    "MAPE, gush": table[("mape", "with_gush")].map("{:.1f}%".format),
+                    "MAPE, city": table[("mape", "city_level")].map("{:.1f}%".format),
+                    "Coverage, gush": table[("interval_coverage", "with_gush")].map(
+                        "{:.1f}%".format
+                    ),
+                    "Coverage, city": table[("interval_coverage", "city_level")].map(
+                        "{:.1f}%".format
+                    ),
+                    "Deals": table[("n", "with_gush")].astype(int),
+                }
+            ).loc[order[::-1]],
+            width="stretch",
+        )
+
+    if details:
+        c1, c2 = st.columns(2, gap="medium")
+        with c1, st.container(border=True):
+            card_header("Error by price decile", "Deciles of the real sale price")
+            fig = go.Figure()
+            for mode, label in MODE_LABELS.items():
+                dec = pd.DataFrame(details["by_true_price_decile"][mode])
+                fig.add_scatter(
+                    x=dec["decile"],
+                    y=dec["median_ape"],
+                    mode="lines+markers",
+                    name=label,
+                    line={"color": MODE_COLORS[mode], "width": 2},
+                    marker={"size": 8},
+                    customdata=np.c_[dec["price_from"] / 1e6, dec["price_to"] / 1e6, dec["mape"]],
+                    hovertemplate=f"{label} · decile %{{x}}<br>"
+                    "₪%{customdata[0]:.2f}M to ₪%{customdata[1]:.2f}M<br>"
+                    "median error %{y:.1f}% · MAPE %{customdata[2]:.1f}%<extra></extra>",
+                )
+            fig.update_layout(showlegend=True)
+            fig.update_xaxes(title="price decile (1 = cheapest)", dtick=1)
+            fig.update_yaxes(ticksuffix="%", rangemode="tozero")
+            chart(fig, 320)
+            note(
+                "Cheap deals have the largest relative error: a fixed error in shekels is a "
+                "large share of a small price."
+            )
+        with c2, st.container(border=True):
+            card_header("Bias by predicted price", "Median of estimate ÷ price − 1, with gush")
+            dec = pd.DataFrame(details["by_predicted_decile"]["with_gush"])
+            fig = go.Figure()
+            fig.add_hline(y=0, line={"color": "#9ca3af", "width": 1})
+            fig.add_bar(
+                x=dec["decile"],
+                y=dec["median_bias_pct"],
+                marker={"color": ACCENT, "cornerradius": 4},
+                customdata=np.c_[dec["price_from"] / 1e6, dec["price_to"] / 1e6],
+                hovertemplate="estimates ₪%{customdata[0]:.2f}M to ₪%{customdata[1]:.2f}M"
+                "<br>median bias %{y:+.1f}%<extra></extra>",
+            )
+            fig.update_xaxes(title="predicted price decile", dtick=1)
+            fig.update_yaxes(ticksuffix="%", range=[-6, 6], zeroline=False)
+            chart(fig, 320)
+            note(
+                "Grouped by the estimate, which is what a user sees, the median bias stays "
+                "within a few percent: no systematic under- or over-pricing."
+            )
+
+    if backtest:
+        with st.container(border=True):
+            card_header(
+                "Stability over time: rolling-origin backtest",
+                "Each point: trained on all earlier deals, scored on the next half-year",
+            )
+            bt = pd.DataFrame(
+                [
+                    {
+                        "window": half_year(w["test_end"]),
+                        "with_gush": w["with_gush"]["median_ape"],
+                        "city_level": w["city_level"]["median_ape"],
+                        "baseline": w["baseline_with_gush"]["median_ape"],
+                        "n": w["test_rows"],
+                        "start": w["test_start"],
+                        "end": w["test_end"],
+                    }
+                    for w in backtest["windows"]
+                ]
+            )
+            fig = go.Figure()
+            series = {**MODE_LABELS, "baseline": "Block-median baseline, with gush"}
+            for key, label in series.items():
+                fig.add_scatter(
+                    x=bt["window"],
+                    y=bt[key],
+                    mode="lines+markers",
+                    name=label,
+                    line={"color": MODE_COLORS[key], "width": 2},
+                    marker={"size": 8},
+                    customdata=np.c_[bt["n"], bt["start"], bt["end"]],
+                    hovertemplate=f"{label}<br>%{{customdata[1]}} to %{{customdata[2]}}: "
+                    "median error %{y:.1f}% (%{customdata[0]:,} deals)<extra></extra>",
+                )
+            fig.update_layout(showlegend=True)
+            fig.update_yaxes(ticksuffix="%", rangemode="tozero")
+            chart(fig, 330)
+            lo, hi = backtest["summary"]["with_gush_median_ape_range"]
+            note(
+                f"With the gush, the median error stayed between {lo:.1f}% and {hi:.1f}% across "
+                "the windows. Settings were tuned on Jan to Jun 2025, so earlier windows may "
+                "look slightly better than truly out-of-sample results."
+            )
+
+    if details:
+        with st.container(border=True):
+            sus = details["suspected_non_market_deals"]
+            card_header(
+                "The 15 largest misses, with the gush",
+                "Likely causes are rule-based flags from the recorded fields, not ground truth",
+            )
+            misses = pd.DataFrame(details["worst_misses_with_gush"])
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Date": misses["date"],
+                        "City": misses["city"],
+                        "Gush": misses["gush"].astype(str),
+                        "m²": misses["area_sqm"].round(0).astype(int),
+                        "Rooms": misses["rooms"],
+                        "Price": misses["price"].map(fmt_price),
+                        "Estimate": misses["pred"].map(fmt_price),
+                        "Error": misses["error_pct"].map(lambda v: f"{v:+.0f}%"),
+                        "Likely causes": misses["likely_causes"].map("; ".join),
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                height=35 * (len(misses) + 1) + 3,
+                column_config={
+                    "Date": st.column_config.TextColumn(width=90),
+                    "City": st.column_config.TextColumn(width=95),
+                    "Gush": st.column_config.TextColumn(width=55),
+                    "m²": st.column_config.NumberColumn(width=45),
+                    "Rooms": st.column_config.NumberColumn(width=55),
+                    "Price": st.column_config.TextColumn(width=70),
+                    "Estimate": st.column_config.TextColumn(width=75),
+                    "Error": st.column_config.TextColumn(width=65),
+                    "Likely causes": st.column_config.TextColumn(
+                        width="large", help="Hover a cell to read the full text"
+                    ),
+                },
+            )
+            note(
+                f"Most large misses are deals priced far below their block. {sus['n_suspect']} "
+                f"test deals ({sus['share_pct']:.2f}%) sold for under "
+                f"{sus['threshold_of_block_median']:.0%} of their block's median price per m², "
+                "most likely non-market sales that the register does not flag. They stay in the "
+                f"test set; they add {sus['mape_points_from_suspect']:.1f} points to MAPE "
+                f"({sus['mape_without_suspect']:.1f}% without them) and do not change the median "
+                f"error ({sus['median_ape_without_suspect']:.1f}% without them)."
+            )
 
 with tab_model, st.container(border=True):
     res = ev["results"]
