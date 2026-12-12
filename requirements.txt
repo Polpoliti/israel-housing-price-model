@@ -1,0 +1,13 @@
+# Runtime dependencies of the Streamlit demo only (used by Streamlit Community Cloud).
+# The full, locked development environment is in pyproject.toml / uv.lock.
+httpx==0.29.0
+joblib==1.6.0
+lightgbm==4.7.0
+numpy==2.5.5
+pandas==3.1.2
+plotly==7.2.0
+pyarrow==26.0.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+scikit-learn==1.10.0
+streamlit==1.68.0
