@@ -1,0 +1,379 @@
+{
+  "version": "test_2025-12-31_2026-06-30",
+  "generated_at": "2026-12-12T18:12:56+00:00",
+  "git_commit": "2171a6a",
+  "windows": {
+    "tune_fit": {
+      "start": "2019-01-01",
+      "end": "2024-12-30",
+      "rows": 151302
+    },
+    "tune_val": {
+      "start": "2024-12-31",
+      "end": "2025-06-30",
+      "rows": 9475
+    },
+    "calibration_fit": {
+      "start": "2019-01-01",
+      "end": "2025-06-30",
+      "rows": 160777
+    },
+    "calibration": {
+      "start": "2025-07-01",
+      "end": "2025-12-30",
+      "rows": 9058
+    },
+    "train": {
+      "start": "2019-01-01",
+      "end": "2025-12-30",
+      "rows": 169835
+    },
+    "test": {
+      "start": "2025-12-31",
+      "end": "2026-06-30",
+      "rows": 7263
+    }
+  },
+  "params": {
+    "objective": "regression_l1",
+    "n_estimators": 2198,
+    "random_state": 42,
+    "verbose": -1,
+    "learning_rate": 0.03179352141204651,
+    "num_leaves": 220,
+    "min_child_samples": 20,
+    "subsample": 0.8053866656097459,
+    "colsample_bytree": 0.6631214127729311,
+    "reg_lambda": 0.8863882624640129,
+    "subsample_freq": 1
+  },
+  "optuna_trials": 40,
+  "intervals": {
+    "target_coverage": 0.8,
+    "min_samples": 200,
+    "fallback_strata": [],
+    "calibration_counts": {
+      "Ashdod|city": 717,
+      "Beer Sheva|city": 1258,
+      "Haifa|city": 1490,
+      "Holon|city": 326,
+      "Jerusalem|city": 1384,
+      "Netanya|city": 939,
+      "Petah Tikva|city": 682,
+      "Ramat Gan|city": 408,
+      "Rishon LeZion|city": 648,
+      "Tel Aviv-Yafo|city": 1206,
+      "Ashdod|gush": 715,
+      "Beer Sheva|gush": 1252,
+      "Haifa|gush": 1437,
+      "Holon|gush": 325,
+      "Jerusalem|gush": 1379,
+      "Netanya|gush": 900,
+      "Petah Tikva|gush": 681,
+      "Ramat Gan|gush": 408,
+      "Rishon LeZion|gush": 647,
+      "Tel Aviv-Yafo|gush": 1198
+    }
+  },
+  "results": {
+    "with_gush": {
+      "lightgbm": {
+        "mae": 288831.00493638334,
+        "mape": 11.773792281181326,
+        "median_ape": 7.336531191428465,
+        "within_10pct": 61.54481619165634,
+        "n": 7263,
+        "median_bias_pct": -0.15436369300066977,
+        "interval_coverage": 82.15613382899627,
+        "median_interval_width_pct": 38.0331506096635
+      },
+      "median_ppsqm": {
+        "mae": 400230.40354456386,
+        "mape": 16.647331929104624,
+        "median_ape": 11.660935384125262,
+        "within_10pct": 43.76979209692964,
+        "n": 7263,
+        "median_bias_pct": 0.825070151370233
+      },
+      "ridge": {
+        "mae": 418801.10876804165,
+        "mape": 17.613029863335374,
+        "median_ape": 12.519061674455637,
+        "within_10pct": 41.45669833402175,
+        "n": 7263,
+        "median_bias_pct": 5.85979854891705
+      }
+    },
+    "city_level": {
+      "lightgbm": {
+        "mae": 416854.5513216408,
+        "mape": 16.015766510996105,
+        "median_ape": 10.427002119892242,
+        "within_10pct": 48.382211207490016,
+        "n": 7263,
+        "median_bias_pct": 0.19655616320306546,
+        "interval_coverage": 82.15613382899627,
+        "median_interval_width_pct": 47.39301473909327
+      },
+      "median_ppsqm": {
+        "mae": 505774.80145196064,
+        "mape": 19.931787196252877,
+        "median_ape": 14.389007266914572,
+        "within_10pct": 36.87181605397219,
+        "n": 7263,
+        "median_bias_pct": 0.7350713251771168
+      },
+      "ridge": {
+        "mae": 509299.54972193966,
+        "mape": 20.941540343913548,
+        "median_ape": 14.951853114615293,
+        "within_10pct": 35.371058791133144,
+        "n": 7263,
+        "median_bias_pct": 8.08723856833069
+      }
+    },
+    "unseen_gush_share_pct": 0.2891367203634862
+  },
+  "by_city": [
+    {
+      "mode": "with_gush",
+      "city": "Ashdod",
+      "mae": 253664.63549602203,
+      "mape": 11.758625557215378,
+      "median_ape": 8.369684120046625,
+      "within_10pct": 55.929919137466314,
+      "n": 742,
+      "median_bias_pct": 2.459522105446632,
+      "interval_coverage": 75.60646900269542,
+      "median_interval_width_pct": 36.118945469439566
+    },
+    {
+      "mode": "with_gush",
+      "city": "Beer Sheva",
+      "mae": 134159.60912483232,
+      "mape": 11.33466289762752,
+      "median_ape": 8.069672729956618,
+      "within_10pct": 57.909604519774014,
+      "n": 1062,
+      "median_bias_pct": -0.939829268078729,
+      "interval_coverage": 80.69679849340866,
+      "median_interval_width_pct": 38.0331506096635
+    },
+    {
+      "mode": "with_gush",
+      "city": "Haifa",
+      "mae": 232812.91743703542,
+      "mape": 13.412521615672018,
+      "median_ape": 9.542559360712996,
+      "within_10pct": 51.61290322580645,
+      "n": 992,
+      "median_bias_pct": -1.7588584721082656,
+      "interval_coverage": 80.74596774193549,
+      "median_interval_width_pct": 44.309308347995135
+    },
+    {
+      "mode": "with_gush",
+      "city": "Holon",
+      "mae": 192430.81538495055,
+      "mape": 8.188306137057454,
+      "median_ape": 6.007654624552294,
+      "within_10pct": 73.44262295081967,
+      "n": 305,
+      "median_bias_pct": 0.2393851600373198,
+      "interval_coverage": 80.0,
+      "median_interval_width_pct": 23.73031608068863
+    },
+    {
+      "mode": "with_gush",
+      "city": "Jerusalem",
+      "mae": 415572.0695634017,
+      "mape": 15.550942078152586,
+      "median_ape": 7.980236107080911,
+      "within_10pct": 58.70253164556962,
+      "n": 1264,
+      "median_bias_pct": -1.331468180617107,
+      "interval_coverage": 84.17721518987342,
+      "median_interval_width_pct": 43.11692297496721
+    },
+    {
+      "mode": "with_gush",
+      "city": "Netanya",
+      "mae": 301851.8090363025,
+      "mape": 10.40863018970432,
+      "median_ape": 6.734214841004469,
+      "within_10pct": 65.91337099811676,
+      "n": 531,
+      "median_bias_pct": -0.47662671942531043,
+      "interval_coverage": 83.9924670433145,
+      "median_interval_width_pct": 36.44330314812102
+    },
+    {
+      "mode": "with_gush",
+      "city": "Petah Tikva",
+      "mae": 195796.42477730752,
+      "mape": 7.851765180978767,
+      "median_ape": 4.976120361206339,
+      "within_10pct": 77.06422018348624,
+      "n": 654,
+      "median_bias_pct": 0.6285746718991847,
+      "interval_coverage": 83.4862385321101,
+      "median_interval_width_pct": 24.858549481566605
+    },
+    {
+      "mode": "with_gush",
+      "city": "Ramat Gan",
+      "mae": 298268.891921176,
+      "mape": 10.822889419997026,
+      "median_ape": 7.045426159862386,
+      "within_10pct": 65.4353562005277,
+      "n": 379,
+      "median_bias_pct": 0.9755362040238413,
+      "interval_coverage": 82.05804749340369,
+      "median_interval_width_pct": 31.07476580959404
+    },
+    {
+      "mode": "with_gush",
+      "city": "Rishon LeZion",
+      "mae": 217966.3373293058,
+      "mape": 8.30857346206406,
+      "median_ape": 5.524734624066277,
+      "within_10pct": 70.87542087542089,
+      "n": 594,
+      "median_bias_pct": 0.41059488070633865,
+      "interval_coverage": 81.64983164983165,
+      "median_interval_width_pct": 27.840134527078963
+    },
+    {
+      "mode": "with_gush",
+      "city": "Tel Aviv-Yafo",
+      "mae": 569335.0390430727,
+      "mape": 12.962825392450869,
+      "median_ape": 7.450461104321027,
+      "within_10pct": 59.32432432432433,
+      "n": 740,
+      "median_bias_pct": 0.17011498957908433,
+      "interval_coverage": 88.10810810810811,
+      "median_interval_width_pct": 44.68677666201548
+    },
+    {
+      "mode": "city_level",
+      "city": "Ashdod",
+      "mae": 273173.41105391097,
+      "mape": 12.755800592245375,
+      "median_ape": 9.345568411093963,
+      "within_10pct": 53.23450134770889,
+      "n": 742,
+      "median_bias_pct": 1.4791274524985742,
+      "interval_coverage": 79.91913746630728,
+      "median_interval_width_pct": 42.15892246492082
+    },
+    {
+      "mode": "city_level",
+      "city": "Beer Sheva",
+      "mae": 152580.86408260185,
+      "mape": 13.134837945034992,
+      "median_ape": 9.496870242844798,
+      "within_10pct": 52.16572504708098,
+      "n": 1062,
+      "median_bias_pct": -0.759447952053699,
+      "interval_coverage": 83.70998116760828,
+      "median_interval_width_pct": 47.39301473909327
+    },
+    {
+      "mode": "city_level",
+      "city": "Haifa",
+      "mae": 307749.6281718043,
+      "mape": 18.06738794047279,
+      "median_ape": 13.41294759145172,
+      "within_10pct": 39.01209677419355,
+      "n": 992,
+      "median_bias_pct": -1.7890439068019015,
+      "interval_coverage": 84.17338709677419,
+      "median_interval_width_pct": 65.63102700741301
+    },
+    {
+      "mode": "city_level",
+      "city": "Holon",
+      "mae": 207572.56652145353,
+      "mape": 8.745834901869719,
+      "median_ape": 6.225177415678186,
+      "within_10pct": 67.8688524590164,
+      "n": 305,
+      "median_bias_pct": 0.08509349167282743,
+      "interval_coverage": 80.98360655737706,
+      "median_interval_width_pct": 27.681792975844633
+    },
+    {
+      "mode": "city_level",
+      "city": "Jerusalem",
+      "mae": 637417.2385768379,
+      "mape": 22.220643574771877,
+      "median_ape": 13.56066896096564,
+      "within_10pct": 40.50632911392405,
+      "n": 1264,
+      "median_bias_pct": 1.2792405077515556,
+      "interval_coverage": 83.46518987341773,
+      "median_interval_width_pct": 68.00439432307083
+    },
+    {
+      "mode": "city_level",
+      "city": "Netanya",
+      "mae": 409106.04355909565,
+      "mape": 13.59369103586993,
+      "median_ape": 9.164885415125491,
+      "within_10pct": 52.91902071563088,
+      "n": 531,
+      "median_bias_pct": -1.028186411014953,
+      "interval_coverage": 81.92090395480226,
+      "median_interval_width_pct": 45.42866567868834
+    },
+    {
+      "mode": "city_level",
+      "city": "Petah Tikva",
+      "mae": 252042.43017737535,
+      "mape": 9.902811737654533,
+      "median_ape": 7.038635251213191,
+      "within_10pct": 65.90214067278288,
+      "n": 654,
+      "median_bias_pct": 0.5163903302585093,
+      "interval_coverage": 81.19266055045871,
+      "median_interval_width_pct": 31.11513072274311
+    },
+    {
+      "mode": "city_level",
+      "city": "Ramat Gan",
+      "mae": 397526.67811784236,
+      "mape": 13.742070838315449,
+      "median_ape": 10.595096955488403,
+      "within_10pct": 46.965699208443276,
+      "n": 379,
+      "median_bias_pct": -0.2178884331347164,
+      "interval_coverage": 83.64116094986808,
+      "median_interval_width_pct": 45.94863359894629
+    },
+    {
+      "mode": "city_level",
+      "city": "Rishon LeZion",
+      "mae": 280077.4915964191,
+      "mape": 10.35702506013694,
+      "median_ape": 7.50483184174999,
+      "within_10pct": 60.26936026936027,
+      "n": 594,
+      "median_bias_pct": -0.5604520504962796,
+      "interval_coverage": 76.76767676767676,
+      "median_interval_width_pct": 31.364385898390466
+    },
+    {
+      "mode": "city_level",
+      "city": "Tel Aviv-Yafo",
+      "mae": 1066873.9251539689,
+      "mape": 25.913894218709032,
+      "median_ape": 17.695007036651806,
+      "within_10pct": 28.513513513513512,
+      "n": 740,
+      "median_bias_pct": 4.773157433645581,
+      "interval_coverage": 82.2972972972973,
+      "median_interval_width_pct": 77.41092588777339
+    }
+  ]
+}
