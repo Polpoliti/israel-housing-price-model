@@ -152,6 +152,20 @@ def deployed_until() -> str:
     return load_bundle()["trained_until"]
 
 
+@st.cache_data
+def gush_options(city: str) -> dict[int, str]:
+    """Blocks the live model knows in ``city``, busiest first, labelled with recent prices."""
+    known = load_bundle()["gush_by_city"].get(city, set())
+    recent = reference_deals()
+    recent = recent[(recent["city"] == city) & recent["gush"].isin(known)]
+    stats = recent.groupby("gush").agg(n=("price", "size"), ppsqm=("ppsqm", "median"))
+    stats = stats.sort_values("n", ascending=False)
+    return {
+        int(g): f"{int(g)} · {int(row.n):,} deals · ₪{row.ppsqm / 1000:,.0f}K/m²"
+        for g, row in stats.iterrows()
+    }
+
+
 def city_eval(mode: str, city: str) -> dict:
     """Held-out metrics for one city and mode ('with_gush' or 'city_level')."""
     rows = [r for r in evaluation()["by_city"] if r["mode"] == mode and r["city"] == city]
@@ -264,7 +278,7 @@ form_col, result_col = st.columns([1, 2.05], gap="medium")
 
 # --- Input form ----------------------------------------------------------------------
 
-with form_col, st.container(border=True), st.form("apartment"):
+with form_col, st.container(border=True):
     st.markdown('<div class="step">Step 1</div>', unsafe_allow_html=True)
     card_header("Describe the apartment")
     c1, c2 = st.columns(2)
@@ -273,17 +287,26 @@ with form_col, st.container(border=True), st.form("apartment"):
     c1, c2 = st.columns(2)
     area = c1.number_input("Area (m²)", min_value=20, max_value=400, value=85, step=5)
     rooms = c2.number_input("Rooms", min_value=1.0, max_value=8.0, value=3.5, step=0.5)
-    c1, c2 = st.columns(2)
-    year_built = c1.number_input(
+    year_built = st.number_input(
         "Year built", min_value=1900, max_value=date.today().year, value=1995, step=1
     )
-    gush_text = c2.text_input(
-        "Gush (optional)",
-        placeholder="e.g. 6900",
-        help="The cadastral block pins down the neighbourhood. "
-        "Find it by searching the address on govmap.gov.il.",
+    options = gush_options(city)
+    gush = st.selectbox(
+        "Block (gush), optional",
+        list(options),
+        index=None,
+        format_func=options.get,
+        placeholder="Not sure: city-level estimate",
+        help="The cadastral block pins down the neighbourhood and makes the estimate much "
+        "more precise. Type to search. To find yours, search the address on "
+        "govmap.gov.il and read the gush (גוש) number.",
     )
-    st.form_submit_button("Estimate price", type="primary", width="stretch")
+    st.markdown(
+        '<div class="note">Find your gush: search the address on '
+        '<a href="https://www.govmap.gov.il" target="_blank">govmap.gov.il</a>. '
+        f"Listed: {len(options):,} blocks in {city} with deals since 2023.</div>",
+        unsafe_allow_html=True,
+    )
 
 with form_col, st.container(border=True):
     card_header("How it works")
@@ -301,9 +324,6 @@ saw, so the error reflects how it prices <i>future</i> deals.<br><br>
         unsafe_allow_html=True,
     )
 
-gush = int(gush_text) if gush_text.strip().isdigit() else None
-if gush_text.strip() and gush is None:
-    form_col.warning("The gush should be a number; it was ignored.")
 if area / rooms < 8:
     form_col.warning("Under 8 m² per room is not realistic; please check area and rooms.")
     st.stop()
