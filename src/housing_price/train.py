@@ -37,6 +37,7 @@ from housing_price.features import (
     gush_by_city,
     time_split,
 )
+from housing_price.intervals import ConformalIntervals, coverage_report
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,40 @@ def tune(x_tr, y_tr, x_val, y_val, n_trials: int) -> tuple[dict[str, Any], int]:
     return study.best_params, study.best_trial.user_attrs["best_iteration"]
 
 
+# --- Prediction intervals ----------------------------------------------------
+
+
+def calibrate_intervals(
+    fit_part: pd.DataFrame, cal_part: pd.DataFrame, params: dict[str, Any]
+) -> ConformalIntervals:
+    """Split-conformal calibration on a window the calibration model never trained on.
+
+    The calibration model uses the tuned hyper-parameters but is fit on ``fit_part``
+    only; its log residuals on ``cal_part`` are computed twice, with the gush and
+    with the gush hidden (city-level), and stratified by city.
+    """
+    encoder = GushEncoder().fit(fit_part)
+    model = lgb.LGBMRegressor(**params).fit(
+        build_matrix(fit_part, encoder), np.log(fit_part["price"])
+    )
+    residuals, cities, modes = [], [], []
+    for mode, frame in (("gush", cal_part), ("city", cal_part.assign(gush=-1))):
+        pred = model.predict(build_matrix(frame, encoder))
+        residuals.append(np.log(frame["price"].to_numpy()) - pred)
+        cities.append(frame["city"].astype(str).to_numpy())
+        modes.append(np.full(len(frame), mode))
+    intervals = ConformalIntervals(coverage=settings.interval_coverage).fit(
+        np.concatenate(residuals), np.concatenate(cities), np.concatenate(modes)
+    )
+    logger.info(
+        "calibrated %d strata on %d deals; pooled fallback for %s",
+        len(intervals.bounds_),
+        len(cal_part),
+        intervals.fallback_ or "none",
+    )
+    return intervals
+
+
 # --- Orchestration ----------------------------------------------------------
 
 
@@ -223,6 +258,7 @@ def run(n_trials: int | None = None) -> dict[str, dict[str, float]]:
         n_trials,
     )
     params = lgbm_params(None, **best_params, subsample_freq=1)
+    intervals = calibrate_intervals(fit_part, val_part, {**params, "n_estimators": best_iter})
     # Slightly more trees than the validation optimum, since the refit sees more data.
     params["n_estimators"] = int(best_iter * 1.1)
     with mlflow.start_run(run_name="lightgbm"):
@@ -230,6 +266,15 @@ def run(n_trials: int | None = None) -> dict[str, dict[str, float]]:
         test = test.assign(pred=np.exp(model.predict(x_test)))
         results["lightgbm"] = metrics(test["price"], test["pred"])
         segments = segment_report(test)
+        test = test.assign(
+            mode=np.where(test["gush"].isin(encoder.gush_stats_.index), "gush", "city")
+        )
+        low, high = intervals.apply(test["pred"], test["city"], test["mode"])
+        test = test.assign(pred_low=low, pred_high=high)
+        coverage = coverage_report(test["price"], low, high, test["city"])
+        results["lightgbm"]["interval_coverage"] = float(
+            ((test["price"] >= low) & (test["price"] <= high)).mean() * 100
+        )
         mlflow.log_params({**split_info, **params, "optuna_trials": n_trials})
         mlflow.log_metrics({f"test_{k}": v for k, v in results["lightgbm"].items()})
         mlflow.log_text(segments.to_csv(index=False), "segments.csv")
@@ -243,11 +288,11 @@ def run(n_trials: int | None = None) -> dict[str, dict[str, float]]:
             m["within_10pct"],
         )
 
-    _save(model, encoder, train, test, segments, results, split_info)
+    _save(model, encoder, intervals, train, test, segments, coverage, results, split_info)
     return results
 
 
-def _save(model, encoder, train, test, segments, results, split_info) -> None:
+def _save(model, encoder, intervals, train, test, segments, coverage, results, split_info) -> None:
     """Persist the model bundle, a reference sample for the UI, and metrics."""
     settings.models_dir.mkdir(parents=True, exist_ok=True)
     # Comparable deals for the UI: recent deals only, small enough to ship.
@@ -260,10 +305,7 @@ def _save(model, encoder, train, test, segments, results, split_info) -> None:
         "categories": {c: list(add_basic_features(train)[c].cat.categories) for c in CATEGORICAL},
         "gush_by_city": gush_by_city(train),
         "trained_until": str(train.deal_date.max().date()),
-        # 80% of test deals had a relative error below this value; used as the UI range.
-        "interval_rel_error": float(
-            np.quantile(np.abs(test["pred"] - test["price"]) / test["price"], 0.8)
-        ),
+        "intervals": intervals,
     }
     joblib.dump(bundle, settings.models_dir / BUNDLE_NAME, compress=3)
     reference[
@@ -272,7 +314,16 @@ def _save(model, encoder, train, test, segments, results, split_info) -> None:
     test.to_parquet(settings.models_dir / "test_predictions.parquet", index=False)
     segments.to_csv(settings.models_dir / "segments.csv", index=False)
     with (settings.models_dir / "metrics.json").open("w") as fh:
-        json.dump({"split": split_info, "test": results}, fh, indent=2)
+        json.dump(
+            {
+                "split": split_info,
+                "test": results,
+                "interval_coverage_by_city": coverage.to_dict(orient="records"),
+                "interval_fallback_strata": [list(k) for k in intervals.fallback_],
+            },
+            fh,
+            indent=2,
+        )
     logger.info("saved model bundle to %s", settings.models_dir)
 
 

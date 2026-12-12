@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     test_months: int = 6  # the most recent N months are held out as the test set
     seed: int = 42
     optuna_trials: int = 40
+    interval_coverage: float = 0.8  # target coverage of the likely-price range
 
     # Serving
     api_url: str = "http://localhost:8000"

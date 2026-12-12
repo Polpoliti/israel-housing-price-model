@@ -131,16 +131,16 @@ def predict_one(
     contrib = model.predict(x, pred_contrib=True)[0]  # one value per feature + bias
     log_price = float(contrib.sum())
     price = float(np.exp(log_price))
-    # Interval from the test-set relative error (stored at train time), not a guess.
-    rel = bundle.get("interval_rel_error", 0.15)
+    # Split-conformal range for this city and mode (calibrated on held-out months).
+    lo, hi = bundle["intervals"].bounds(city, "gush" if gush_status == "used" else "city")
     contributions = {
         FEATURE_LABELS[f]: float(100 * (np.exp(c) - 1))
         for f, c in zip(FEATURES, contrib[:-1], strict=True)
     }
     return Prediction(
         price=price,
-        price_low=price * (1 - rel),
-        price_high=price * (1 + rel),
+        price_low=price * float(np.exp(lo)),
+        price_high=price * float(np.exp(hi)),
         base_price=float(np.exp(contrib[-1])),
         contributions=dict(sorted(contributions.items(), key=lambda kv: -abs(kv[1]))),
         trained_until=bundle["trained_until"],

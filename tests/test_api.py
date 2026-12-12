@@ -12,6 +12,7 @@ from housing_price.features import (
     build_matrix,
     gush_by_city,
 )
+from housing_price.intervals import ConformalIntervals
 
 
 @pytest.fixture
@@ -27,7 +28,11 @@ def client(clean_deals, monkeypatch):
             c: list(add_basic_features(clean_deals)[c].cat.categories) for c in CATEGORICAL
         },
         "trained_until": "2024-12-31",
-        "interval_rel_error": 0.12,
+        "intervals": ConformalIntervals(min_samples=1).fit(
+            np.r_[np.linspace(-0.1, 0.1, 50), np.linspace(-0.3, 0.3, 50)],
+            ["Tel Aviv-Yafo"] * 100,
+            ["gush"] * 50 + ["city"] * 50,
+        ),
         "gush_by_city": gush_by_city(clean_deals),
     }
     monkeypatch.setattr(predict_module, "load_bundle", lambda: bundle)
@@ -49,7 +54,8 @@ def test_predict_returns_price_and_range(client):
     assert r.status_code == 200
     body = r.json()
     assert body["price_low"] < body["price"] < body["price_high"]
-    assert np.isclose(body["price_high"] / body["price"], 1.12)
+    # gush mode uses the gush stratum fitted in the fixture (residuals within +-0.1)
+    assert 1 < body["price_high"] / body["price"] <= np.exp(0.1)
     assert "Area" in body["contributions"]
 
 
@@ -113,3 +119,13 @@ def test_no_gush_is_city_level_without_notes(client):
         "city",
         [],
     )
+
+
+def test_range_is_wider_at_city_level(client):
+    with_gush = client.post("/predict", json=VALID).json()
+    no_gush = client.post("/predict", json={**VALID, "gush": None}).json()
+
+    def width(b):
+        return (b["price_high"] - b["price_low"]) / b["price"]
+
+    assert width(no_gush) > width(with_gush)
