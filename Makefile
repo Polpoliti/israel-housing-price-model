@@ -26,12 +26,12 @@ test:  ## Run the test suite
 	uv run pytest
 
 lint:  ## Check code style
-	uv run ruff check src tests app
-	uv run ruff format --check src tests app
+	uv run ruff check src tests app scripts
+	uv run ruff format --check src tests app scripts
 
 format:  ## Auto-fix code style
-	uv run ruff check --fix src tests app
-	uv run ruff format src tests app
+	uv run ruff check --fix src tests app scripts
+	uv run ruff format src tests app scripts
 
 run:  ## Start the API (port 8000) and the Streamlit UI (port 8501)
 	uv run uvicorn housing_price.api:app --port 8000 & \

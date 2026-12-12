@@ -15,8 +15,8 @@ jobs:
       - run: uv sync --frozen
       - name: Lint
         run: |
-          uv run ruff check src tests app
-          uv run ruff format --check src tests app
+          uv run ruff check src tests app scripts
+          uv run ruff format --check src tests app scripts
       - name: Test
         run: uv run pytest
 
