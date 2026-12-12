@@ -2,7 +2,7 @@
 
 End-to-end ML system that estimates the sale price of an apartment in Israel's 10 largest cities, gives a calibrated 80% range and a SHAP explanation for every estimate, and serves it through a FastAPI service and a Streamlit app (English and Hebrew). A monthly GitHub Actions job retrains it and deploys only if a metric gate passes.
 
-**Live demo:** [israel-apartment-prices.streamlit.app](https://israel-apartment-prices.streamlit.app/) · **Model card:** [MODEL_CARD.md](MODEL_CARD.md)
+**Live demo:** [israel-apartment-prices.streamlit.app](https://israel-apartment-prices.streamlit.app/) · **API reference:** [polpoliti.github.io/israel-housing-price-model](https://polpoliti.github.io/israel-housing-price-model/) · **Model card:** [MODEL_CARD.md](MODEL_CARD.md)
 
 ![Streamlit demo](docs/streamlit_demo.png)
 
