@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -57,7 +58,9 @@ with st.sidebar:
     area = st.number_input("Area (m²)", min_value=20, max_value=400, value=85, step=5)
     rooms = st.number_input("Rooms", min_value=1.0, max_value=8.0, value=3.5, step=0.5)
     year_known = st.checkbox("I know the year built", value=True)
-    year_built = st.number_input("Year built", 1900, 2035, 1995) if year_known else None
+    year_built = (
+        st.number_input("Year built", 1900, date.today().year, 1995) if year_known else None
+    )
     gush_text = st.text_input(
         "Gush (block) number, optional",
         help="The cadastral block sharpens the location. Find it on govmap.gov.il "

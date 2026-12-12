@@ -25,7 +25,7 @@ class ApartmentIn(BaseModel):
     property_type: Literal["apartment", "garden", "rooftop"] = "apartment"
     area_sqm: float = Field(ge=20, le=400, examples=[85])
     rooms: float = Field(ge=1, le=8, multiple_of=0.5, examples=[3.5])
-    year_built: int | None = Field(default=None, ge=1900, le=2035, examples=[1995])
+    year_built: int | None = Field(default=None, ge=1900, le=date.today().year, examples=[1995])
     gush: int | None = Field(
         default=None, gt=0, description="Cadastral block; improves accuracy when known."
     )
