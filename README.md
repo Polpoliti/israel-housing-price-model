@@ -1,8 +1,8 @@
 # Israeli Apartment Price Estimator
 
-End-to-end ML system that estimates the sale price of an existing apartment in 10 large Israeli cities, explains each estimate with SHAP, and serves it through a FastAPI service and a Streamlit app.
+End-to-end ML system that estimates the sale price of an apartment in Israel's 10 largest cities, gives a calibrated 80% range and a SHAP explanation for every estimate, and serves it through a FastAPI service and a Streamlit app (English and Hebrew). A monthly GitHub Actions job retrains it and deploys only if a metric gate passes.
 
-**Live demo:** [israel-apartment-prices.streamlit.app](https://israel-apartment-prices.streamlit.app/)
+**Live demo:** [israel-apartment-prices.streamlit.app](https://israel-apartment-prices.streamlit.app/) · **Model card:** [MODEL_CARD.md](MODEL_CARD.md)
 
 ![Streamlit demo](docs/streamlit_demo.png)
 
@@ -40,6 +40,20 @@ All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-1
 - **Strong:** cities with uniform housing stock: Petah Tikva (7.9% MAPE), Holon (8.2%) and Rishon LeZion (8.3%).
 - **Weak:** Jerusalem (15.6%), Haifa (13.4%) and Tel Aviv-Yafo (13.0%), whose blocks mix very different buildings. Without the gush, Tel Aviv-Yafo is the weakest city by far (17.7% median error), because location inside the city matters most there.
 
+**Stable over time.** A rolling-origin backtest retrains on all deals before each half-year and scores that half-year ([`backtest.json`](models/evaluation/backtest.json), `make backtest`). The median error with the gush stays between 7.3% and 8.6%, always well below the baseline:
+
+| Test half-year | Deals | LightGBM, with gush | LightGBM, city-level | Block-median baseline |
+| --- | ---: | ---: | ---: | ---: |
+| H1 2024 | 12,847 | 8.3% | 11.5% | 12.2% |
+| H2 2024 | 12,119 | 7.8% | 11.2% | 12.7% |
+| H1 2025 | 9,475 | 7.6% | 10.8% | 12.2% |
+| H2 2025 | 9,058 | 8.6% | 11.4% | 13.1% |
+| H1 2026 | 7,263 | 7.3% | 10.4% | 11.7% |
+
+The values are median errors. Hyper-parameters were tuned on H1 2025, so the earlier rows are not fully out-of-sample.
+
+**Largest misses.** Most of the worst errors are deals priced far below their block. Six of the 15 largest come from one Jerusalem block (gush 30343) on one day, sold at 12% to 29% of the block's median price per m², while the other 52 deals in that block that day have a median error of 3.7%. The 21 test deals (0.29%) under 40% of their block median are likely non-market sales; they stay in the test set, add 1.2 points to MAPE (10.6% without them) and leave the median error unchanged. The app's *Model evaluation* tab lists the 15 largest misses with rule-based likely causes, error by price decile, bias and coverage by city.
+
 **What drives the price** (SHAP values of the live model on recent deals): location dominates, followed by the market trend, area and rooms.
 
 ![SHAP summary](reports/figures/shap_summary.png)
@@ -53,7 +67,8 @@ All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-1
 5. **Target:** log(price) with an L1 objective, so errors are relative and robust to outliers.
 6. **Explanations:** LightGBM's exact TreeSHAP values (`pred_contrib=True`), shown as a percent effect per feature. The effects multiply back to the prediction, and a test checks this.
 7. **Uncertainty:** split-conformal 80% ranges in log space (so they can be asymmetric), one per city and per mode, calibrated on a window the calibration model never trained on.
-8. **Input checks:** a gush that the model has never seen in the selected city (unknown, or from another city) is dropped with a visible note, and the estimate is labelled city-level.
+8. **Monthly refresh with a metric gate:** a scheduled workflow re-downloads the register, retrains, reruns the frozen evaluation on the newest 6 months and commits the new model only if [`gate.py`](src/housing_price/gate.py) passes (median error up by at most 1 point, or 1.5 city-level; coverage at least 75%; at least 3,000 test deals; a lead of at least 2 MAPE points over the baseline; and no overlap between training and test windows). The app shows how recent the data is.
+9. **Input checks:** a gush that the model has never seen in the selected city (unknown, or from another city) is dropped with a visible note, and the estimate is labelled city-level.
 
 **Iterations that shaped the model** (all logged in MLflow, details in [DECISIONS.md](DECISIONS.md)):
 
@@ -76,8 +91,11 @@ flowchart LR
     F --> K[(evaluation/*.json<br>frozen test metrics)]
     F --> H[(model.joblib<br>gush + city models)]
     H --> I[FastAPI<br>/predict]
-    H --> J[Streamlit app]
+    H --> J[Streamlit app<br>English / Hebrew]
     I -.->|docker compose| J
+    K --> L{gate.py<br>metric gate}
+    M([monthly GitHub Action]) -->|ingest, train| F
+    L -->|pass: commit model| H
 ```
 
 ## Tech Stack
@@ -105,14 +123,16 @@ To rebuild everything from the raw data (about 15 minutes to download, about 30 
 make data && make train
 ```
 
-Other commands: `make test`, `make lint`, `make eda` (rebuilds the EDA notebook), `make mlflow` (experiment UI on :5000), `make docker` (API and UI in containers).
+Other commands: `make backtest` (rolling-origin backtest, about 30 minutes), `make evaluate` (deciles and worst misses), `make test`, `make lint`, `make eda` (rebuilds the EDA notebook), `make mlflow` (experiment UI on :5000), `make docker` (API and UI in containers), `make api-docs` (regenerates the OpenAPI reference in `docs/api`). With the API running, interactive docs are at `localhost:8000/docs`.
 
 API example:
 
 ```bash
 curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
-  -d '{"city": "Tel Aviv-Yafo", "area_sqm": 85, "rooms": 3.5, "year_built": 1995, "gush": 6900}'
+  -d '{"city": "Tel Aviv-Yafo", "area_sqm": 85, "rooms": 3.5, "year_built": 1995, "gush": 6970}'
 ```
+
+The response holds the estimate, the 80% range, SHAP effects per feature, `location_level` (`gush` or `city`) and `notes` that explain an ignored gush.
 
 ## Project Structure
 
@@ -126,18 +146,23 @@ curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
 │   ├── train.py       # windows, Optuna, calibration, frozen evaluation, refit
 │   ├── intervals.py   # split-conformal ranges per city and mode
 │   ├── evaluate.py    # MAE / MAPE and error by segment
+│   ├── eval_report.py # deciles, worst misses, outlier sensitivity
+│   ├── backtest.py    # rolling-origin backtest
+│   ├── gate.py        # metric gate for the monthly refresh
 │   ├── predict.py     # gush check, predict + SHAP explanation
 │   ├── comps.py       # comparable deals for the UI
 │   ├── api.py         # FastAPI service
 │   └── report.py      # README figures
-├── app/streamlit_app.py
-├── scripts/           # audit of the review findings, experiments
+├── app/               # Streamlit app, English/Hebrew text (i18n.py)
+├── scripts/           # audit of the review findings, experiments, OpenAPI export
 ├── tests/             # cleaning, leakage, intervals, baseline, training flow, API
 ├── notebooks/         # EDA only (generated by build_eda.py)
-├── models/            # live model, frozen evaluation JSON, reference deals
+├── models/            # live model, evaluation and backtest JSON, reference deals
+├── docs/api/          # OpenAPI schema + ReDoc page
 ├── reports/figures/
 ├── Dockerfile, docker-compose.yml, Makefile
-├── .github/workflows/ # CI + monthly data refresh
+├── .github/workflows/ # CI, gated monthly refresh, API docs
+├── MODEL_CARD.md      # intended use, data, metrics, limitations
 └── DECISIONS.md       # what was decided, alternatives, and why
 ```
 
@@ -147,8 +172,9 @@ curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
 - **No floor, condition, parking or elevator.** These fields are missing from the source, and they explain much of the remaining error.
 - **Pre-sales are out of scope** (see above). A separate model would need a source that flags subsidised deals.
 - **The market level is frozen at the last training month** (Jun 2026). Tree models cannot extrapolate the date trend, so a later date gets the same market effect. A design that predicts price relative to a separately nowcast city index is proposed in [DECISIONS #18](DECISIONS.md#18-limitation-the-date-trend-cannot-be-extrapolated).
-- **One test window.** The metrics come from a single 6-month split. A rolling-origin backtest would show how stable they are over time.
-- **The monthly refresh workflow** retrains and uploads the results for review, but does not deploy and has no metric gate yet.
+- **The register lags.** Deals arrive weeks to months after signing, and incomplete months are dropped, so the newest data is always a few months old.
+- **Cheap apartments are the hardest.** In the lowest price decile the estimates lean high (median +3.7%) and the 80% range covers 74% instead of 80%. Per-decile calibration is a possible next step.
+- **Geo features not added yet.** Gush coordinates (distance to rail stations or the sea) need the official gush map layer, which could not be downloaded from this build environment.
 
 ## Author
 

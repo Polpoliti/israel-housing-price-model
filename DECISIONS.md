@@ -164,3 +164,21 @@ Triggered by an external review: the comparable deals for a Tel Aviv resale had 
 
 - **Decided:** a second LightGBM trained with every gush hidden, used only when no valid gush is given. Masking was rejected because it made gush-level estimates worse, which was the condition for keeping it. The separate model leaves gush-level estimates unchanged by construction and was also the best city-level variant.
 - **Cost:** two models in the bundle (about twice the size) and twice the training time. Both reuse the hyper-parameters tuned for the gush model; tuning the city model separately is a possible next step.
+
+## 20. Stability check: a rolling-origin backtest
+
+**Decided:** besides the single frozen test, score five consecutive half-years (H1 2024 to H1 2026). Each window gets models trained on every deal before it, with the hyper-parameters of the frozen evaluation (`backtest.py`, `models/evaluation/backtest.json`).
+**Alternatives:** re-tune Optuna inside every window (5× the compute, about 2.5 hours); report only the one test window.
+**Why:** one 6-month split can be lucky. Across five windows the median error with the gush stays between 7.3% and 8.6%, and the baseline is worse in every window, so the headline is not a fluke. Reusing one set of hyper-parameters makes the windows before H2 2025 slightly optimistic (they were tuned on H1 2025); the README says so.
+
+## 21. Monthly refresh: deploy only behind a metric gate
+
+**Decided:** `monthly-retrain.yml` re-downloads the register, retrains, reruns the frozen evaluation and commits the new model (which redeploys the app) only if `housing_price.gate` passes. The thresholds: median error may rise by at most 1 point with the gush and 1.5 points city-level; 80% coverage at least 75% in both modes; at least 3,000 test deals; at least a 2-point MAPE lead over the block-median baseline; the evaluation model must not have trained on its test window. A manual run defaults to a dry run.
+**Alternatives:** retrain and deploy blindly; open a pull request for a human to merge; compare on a fixed test window.
+**Why:** every month moves the test window, so a fixed window would soon be in the training data. Comparing consecutive windows with a tolerance catches a broken download or cleaning change without blocking normal month-to-month noise (the backtest moves by up to 1 point between half-years). The commit is made under the repository owner's name, so the history shows one author.
+
+## 22. Hebrew version: translate the user flow, keep the technical tabs in English
+
+**Decided:** a language switch (`?lang=he`) translates the header, form, estimate, explanation, comparable deals and city prices, and switches them to right-to-left. The *Model evaluation* and *About the model* tabs stay in English with a note. Numbers, prices and charts stay left-to-right.
+**Alternatives:** translate everything; no Hebrew.
+**Why:** most users of an Israeli price tool read Hebrew, and the technical tabs are aimed at reviewers who read English. All text lives in `app/i18n.py`, and a test checks that every string exists in both languages with the same placeholders.
