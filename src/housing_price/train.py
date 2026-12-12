@@ -52,14 +52,56 @@ def load_clean() -> pd.DataFrame:
 # --- Baselines --------------------------------------------------------------
 
 
-def median_ppsqm_baseline(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
-    """Predict area x median price per m2 of the gush (city median if gush is unseen)."""
-    gush_med = train.groupby("gush")["price_per_sqm"].median()
+def city_price_index(train: pd.DataFrame, window: int = 3) -> pd.DataFrame:
+    """Monthly price level per city: trailing ``window``-month median price per m2.
+
+    Built from training rows only. Returns one row per (city, month) with ``index``.
+    """
+    month = train["deal_date"].dt.to_period("M")
+    frame = train.assign(month=month, city=train["city"].astype(str))
+    out = []
+    for city, part in frame.groupby("city"):
+        months = pd.period_range(part["month"].min(), part["month"].max(), freq="M")
+        values = []
+        for m in months:
+            recent = part.loc[part["month"].between(m - (window - 1), m), "price_per_sqm"]
+            values.append(recent.median() if len(recent) else np.nan)
+        series = pd.Series(values, index=months).ffill()
+        out.append(pd.DataFrame({"city": city, "month": months, "index": series.to_numpy()}))
+    return pd.concat(out, ignore_index=True)
+
+
+def lookup_index(index: pd.DataFrame, frame: pd.DataFrame) -> np.ndarray:
+    """Index value for each row's city and month; months after the index use its last value."""
+    last = index.sort_values("month").groupby("city")["index"].last()
+    keyed = index.set_index(["city", "month"])["index"]
+    city = frame["city"].astype(str)
+    month = frame["deal_date"].dt.to_period("M")
+    values = keyed.reindex(list(zip(city, month, strict=True))).to_numpy()
+    return np.where(np.isnan(values), city.map(last).to_numpy(), values)
+
+
+def median_ppsqm_baseline(
+    train: pd.DataFrame, test: pd.DataFrame, min_deals: int = 5
+) -> np.ndarray:
+    """Time-adjusted block median: area x gush price level x the city's latest price index.
+
+    Each training deal's price per m2 is divided by its city's index for that month,
+    so deals from 2019 and 2025 are comparable. The gush's median of that ratio (or
+    the city's, for gushim with fewer than ``min_deals`` deals) is then multiplied by
+    the last index value known at training time: no information from the test period
+    is used.
+    """
+    index = city_price_index(train)
+    relative = train["price_per_sqm"] / lookup_index(index, train)
+    gush_rel = relative.groupby(train["gush"]).median()
     gush_n = train.groupby("gush").size()
-    city_med = train.groupby("city", observed=True)["price_per_sqm"].median()
-    reliable = gush_med[gush_n >= 5]
-    ppsqm = test["gush"].map(reliable).fillna(test["city"].astype(str).map(city_med))
-    return (ppsqm * test["area_sqm"]).to_numpy()
+    city_rel = relative.groupby(train["city"].astype(str)).median()
+    reliable = gush_rel[gush_n >= min_deals]
+    rel = test["gush"].map(reliable).fillna(test["city"].astype(str).map(city_rel))
+    last = index.sort_values("month").groupby("city")["index"].last()
+    level = test["city"].astype(str).map(last)
+    return (rel * level * test["area_sqm"]).to_numpy()
 
 
 def linear_baseline(x_train: pd.DataFrame, y_train: pd.Series):
