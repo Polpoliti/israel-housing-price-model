@@ -56,3 +56,10 @@ def test_incomplete_trailing_months_are_dropped():
     out = drop_incomplete_months(df)
     assert out["deal_date"].max() == pd.Timestamp("2024-03-15")
     assert len(out) == 300
+
+
+def test_presale_is_dropped(raw_factory):
+    rows = [{}, {"year_built": "2027", "chelka": "2"}, {"year_built": "2024", "chelka": "3"}]
+    df = clean(raw_factory(rows), min_year=2019)
+    # Deal year is 2024: built 2027 is a pre-sale, built 2024 is a new existing apartment.
+    assert sorted(df["chelka"]) == [3, 10]

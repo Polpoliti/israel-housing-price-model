@@ -107,6 +107,12 @@ def clean(raw: pd.DataFrame, min_year: int | None = None) -> pd.DataFrame:
     df = df.assign(price_per_sqm=df["price"] / df["area_sqm"])
     df = _drop(df, ~df["price_per_sqm"].between(*PPSQM_RANGE), "price per m2 implausible")
 
+    # Pre-sales ("on paper"): the building is completed after the deal. They include
+    # subsidised programmes (e.g. Dira Behanacha) priced below market, which cannot be
+    # told apart in the data, so the model is scoped to existing apartments.
+    presale = df["year_built"].between(df["deal_date"].dt.year + 1, df["deal_date"].dt.year + 5)
+    df = _drop(df, presale, "pre-sale (built after the deal year)")
+
     # year_built = 0 or far in the future means unknown; keep the row, blank the value.
     bad_year = ~df["year_built"].between(1900, df["deal_date"].dt.year + 5)
     df.loc[bad_year, "year_built"] = float("nan")
