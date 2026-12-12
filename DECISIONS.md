@@ -112,3 +112,11 @@ A model only earns its complexity if it clearly beats both.
 | Gush encoding + parcel premium | 11.92% | 7.43% | 61.2% |
 
 - **Decided:** keep the simpler gush encoding. The best variant gained 0.4 points of "within 10%", which is within noise and not worth the extra complexity. One likely reason: the gush already captures most of the location signal, and most buildings have only a few resales over 7 years.
+
+## 16. The trained model is committed (compressed), raw data is not
+
+- **Decided:** commit `models/model.joblib` (about 9 MB with joblib compression), the reference deals the UI uses for its comparison chart (0.5 MB, deal attributes only, no personal data), and the metrics.
+- **Alternatives:**
+  - A GitHub Release asset or the Hugging Face Hub. Both add a download step, plus a token while the repo is private.
+  - Training inside the deployment. That needs the 230 MB raw download and about 30 minutes of compute at every start.
+- **Why:** the demo deploys straight from the repo on Streamlit Community Cloud, and anyone who clones the repo can run `make run` without training first. Raw and processed data stay out of git and are rebuilt with `make data`.
