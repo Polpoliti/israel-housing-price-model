@@ -17,11 +17,23 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+sys.path.insert(0, str(SRC_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from housing_price.comps import comparable_deals, criteria_text
-from housing_price.config import CITIES, settings
-from housing_price.predict import load_bundle, load_evaluation, predict_one
+from module_refresh import drop_stale_modules, mark_imported  # noqa: E402
+
+# After a redeploy, Streamlit Cloud re-runs this script in the old process; make sure
+# the package (and the model loaded through it) is the new version.
+if drop_stale_modules("housing_price", SRC_DIR):
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+from housing_price.comps import comparable_deals, criteria_text  # noqa: E402
+from housing_price.config import CITIES, settings  # noqa: E402
+from housing_price.predict import load_bundle, load_evaluation, predict_one  # noqa: E402
+
+mark_imported("housing_price")
 
 USE_API = os.getenv("HOUSING_USE_API") == "1"
 REPO_URL = "https://github.com/Polpoliti/israel-housing-price-model"
