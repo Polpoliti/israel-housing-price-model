@@ -18,27 +18,29 @@ Buyers and sellers in Israel usually price an apartment from a handful of nearby
 
 ## Key Results
 
-Test set: the **last 6 months of data (Jan to Jun 2026, 7,263 deals)**. Every model was trained only on deals from before that window (169,835 deals, 2019 to 2025).
+All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-12-31_2026-06-30.json`](models/evaluation/test_2025-12-31_2026-06-30.json)): models trained only on the 169,835 deals up to Dec 2025, scored on the **next 6 months (Jan to Jun 2026, 7,263 deals)**, which they never saw. Each test deal is scored twice: **with its gush** (cadastral block), and **city-level**, with the gush hidden, as when a user leaves it empty. The live model was then retrained on all deals through 30 Jun 2026 and is not re-scored, because it has seen the test months ([DECISIONS #13](DECISIONS.md#13-frozen-evaluation-then-a-refit-for-serving)).
 
-| Model | MAE (NIS) | MAPE | Median error | Within 10% of the price |
-| --- | ---: | ---: | ---: | ---: |
-| Median price/m² of the block × area | 502,954 | 19.4% | 16.1% | 31.8% |
-| Ridge regression | 418,801 | 17.6% | 12.5% | 41.5% |
-| **LightGBM (Optuna-tuned)** | **294,053** | **11.9%** | **7.6%** | **60.4%** |
+| Model | MAPE, with gush | Median error, with gush | Within 10%, with gush | MAPE, city-level | Median error, city-level |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Block median price/m², trend-adjusted | 16.6% | 11.7% | 43.8% | 19.9% | 14.4% |
+| Ridge regression | 17.6% | 12.5% | 41.5% | 20.9% | 15.0% |
+| **LightGBM (Optuna-tuned)** | **11.8%** | **7.3%** | **61.5%** | **16.0%** | **10.4%** |
 
-LightGBM cuts the absolute error by 42% compared with the appraiser-style baseline. For the typical apartment the estimate is within 7.6% of the real price.
+- With the gush, the typical estimate is within **7.3%** of the real price, and LightGBM cuts MAPE by 4.9 points against the strongest baseline. Without the gush it is within **10.4%**, using a separate city-level model ([DECISIONS #19](DECISIONS.md#19-city-level-estimates-a-separate-model-not-gush-masking)).
+- **80% price range:** split-conformal, calibrated per city and mode on the 6 months before the test window. On the test deals it held **82.2%** of prices in both modes (75.6% to 88.1% by city with the gush), with a median width of 38% of the estimate with the gush and 47% city-level ([DECISIONS #10](DECISIONS.md#10-price-range-split-conformal-per-city-and-per-mode)).
+- **Bias:** median signed error -0.15% with the gush, +0.20% city-level. Errors by true-price decile run from +3.7% (cheapest) to -5.8% (most expensive), which is regression to the mean; by predicted-price decile they stay within ±1.8%.
 
 <p>
   <img src="reports/figures/mape_by_city.png" width="49%" alt="MAPE by city">
   <img src="reports/figures/predicted_vs_actual.png" width="40%" alt="Predicted vs actual">
 </p>
 
-**Where the model is strong and where it is weak:**
+**Where the model is strong and where it is weak** (with the gush):
 
-- **Strong:** cities with uniform housing stock, such as Holon and Petah Tikva (8.2% MAPE), and the middle of the market, 1.5–2.5M NIS (9.0%).
-- **Weak:** Jerusalem (15.9%) and Haifa (13.5%), whose blocks mix very different neighborhoods and building types; apartments under 1.5M NIS (19.1%), where a fixed error in shekels is a large error in percent; and luxury units above 4M NIS (14.0%).
+- **Strong:** cities with uniform housing stock: Petah Tikva (7.9% MAPE), Holon (8.2%) and Rishon LeZion (8.3%).
+- **Weak:** Jerusalem (15.6%), Haifa (13.4%) and Tel Aviv-Yafo (13.0%), whose blocks mix very different buildings. Without the gush, Tel Aviv-Yafo is the weakest city by far (17.7% median error), because location inside the city matters most there.
 
-**What drives the price** (SHAP on the test set): location dominates, followed by the market trend, area and rooms.
+**What drives the price** (SHAP values of the live model on recent deals): location dominates, followed by the market trend, area and rooms.
 
 ![SHAP summary](reports/figures/shap_summary.png)
 
@@ -47,15 +49,17 @@ LightGBM cuts the absolute error by 42% compared with the appraiser-style baseli
 1. **Data:** 1.28M raw records for 10 cities, downloaded from the open mirror of the Tax Authority register at [over.org.il](https://www.over.org.il/projects/deals). Each city is one request, sent 5 seconds apart and cached on disk. nadlan.gov.il was not scraped: its deals API is protected by reCAPTCHA (see [DECISIONS.md](DECISIONS.md#1-data-source-overorgil-mirror-of-the-tax-authority-register)).
 2. **Cleaning:** [pandera](https://pandera.readthedocs.io/) schemas validate the raw file and the clean table. Every rule logs how many rows it drops. The rules keep whole-unit sales of existing apartments and drop partial shares, bulk deals, pre-sales and months still affected by reporting lag. 177,098 deals remain.
 3. **Features:** area, rooms, m² per room, year built, building age, property type, city, a market-trend index, and the **gush** (cadastral block). The data has no street address, so the gush is the location unit. It is target-encoded with smoothing toward the city mean, and the encoder is fit on training rows only.
-4. **Time-based split:** the model is trained on the past and tested on the most recent 6 months. A random split would put deals from the same building and month on both sides, which makes accuracy look better than it would be on new deals. Optuna tunes 40 trials on a second time split inside the training period.
+4. **Time-based windows:** Optuna tunes 40 trials on Jan to Jun 2025, conformal intervals are calibrated on Jul to Dec 2025, and the frozen test is Jan to Jun 2026. A random split would put deals from the same building and month on both sides, which makes accuracy look better than it would be on new deals.
 5. **Target:** log(price) with an L1 objective, so errors are relative and robust to outliers.
 6. **Explanations:** LightGBM's exact TreeSHAP values (`pred_contrib=True`), shown as a percent effect per feature. The effects multiply back to the prediction, and a test checks this.
-7. **Uncertainty:** the range shown is the 80th percentile of relative error on the test set (±16.8%). It comes from measured errors, not an assumption.
+7. **Uncertainty:** split-conformal 80% ranges in log space (so they can be asymmetric), one per city and per mode, calibrated on a window the calibration model never trained on.
+8. **Input checks:** a gush that the model has never seen in the selected city (unknown, or from another city) is dropped with a visible note, and the estimate is labelled city-level.
 
 **Iterations that shaped the model** (all logged in MLflow, details in [DECISIONS.md](DECISIONS.md)):
 
 - **Pre-sales removed.** The first model reached 18.6% MAPE. 89% of its worst errors were pre-sales, which include below-market subsidised programmes that the data cannot tell apart. They had 33% MAPE, compared with 12% for existing apartments.
 - **Building-level encoding tested and rejected.** A leakage-free, building-level (gush + helka) location encoding was tested. It gained only 0.4 points and was not adopted.
+- **External review, then fixes.** An outside reviewer tested the live app. Each finding was reproduced with [`scripts/audit.py`](scripts/audit.py) before fixing: an invalid gush was silently ignored; the ±16.8% range was calibrated on the test set itself and covered only 60% of prices city-level; the block-median baseline ignored the price trend; and the headline 7.6% was a with-gush number while the default flow has no gush. Suspected under-prediction was checked and not confirmed.
 
 ![MLflow runs](docs/mlflow_runs.png)
 
@@ -67,9 +71,10 @@ flowchart LR
     B -->|validate.py<br>pandera| C[clean.py]
     C --> D[(deals.parquet)]
     D --> E[features.py<br>time split +<br>gush encoding]
-    E --> F[train.py<br>baselines + LightGBM<br>+ Optuna]
+    E --> F[train.py<br>Optuna, conformal calibration,<br>frozen evaluation, refit]
     F -->|params, metrics| G[(MLflow)]
-    F --> H[(model.joblib)]
+    F --> K[(evaluation/*.json<br>frozen test metrics)]
+    F --> H[(model.joblib<br>gush + city models)]
     H --> I[FastAPI<br>/predict]
     H --> J[Streamlit app]
     I -.->|docker compose| J
@@ -118,15 +123,18 @@ curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
 │   ├── validate.py    # pandera schemas for raw and clean data
 │   ├── clean.py       # business rules, each logged
 │   ├── features.py    # features, gush target encoding, time split
-│   ├── train.py       # baselines, Optuna, LightGBM, MLflow, artifacts
+│   ├── train.py       # windows, Optuna, calibration, frozen evaluation, refit
+│   ├── intervals.py   # split-conformal ranges per city and mode
 │   ├── evaluate.py    # MAE / MAPE and error by segment
-│   ├── predict.py     # load model, predict + SHAP explanation
+│   ├── predict.py     # gush check, predict + SHAP explanation
+│   ├── comps.py       # comparable deals for the UI
 │   ├── api.py         # FastAPI service
 │   └── report.py      # README figures
 ├── app/streamlit_app.py
-├── tests/             # cleaning rules, leakage, API (pytest)
+├── scripts/           # audit of the review findings, experiments
+├── tests/             # cleaning, leakage, intervals, baseline, training flow, API
 ├── notebooks/         # EDA only (generated by build_eda.py)
-├── models/            # trained model, metrics, reference deals
+├── models/            # live model, frozen evaluation JSON, reference deals
 ├── reports/figures/
 ├── Dockerfile, docker-compose.yml, Makefile
 ├── .github/workflows/ # CI + monthly data refresh
@@ -135,11 +143,12 @@ curl -X POST localhost:8000/predict -H "Content-Type: application/json" \
 
 ## Limitations & Next Steps
 
-- **Location is coarse.** The register has no address, only the gush, and users rarely know their gush (it can be looked up on [govmap.gov.il](https://www.govmap.gov.il)). Without one, the estimate is city-level. Next: map addresses to gushim with the national address register.
+- **Location is coarse.** The register has no address, only the gush, and users rarely know their gush (it can be looked up on [govmap.gov.il](https://www.govmap.gov.il)). Without one, the estimate is city-level and its median error is about 40% higher (10.4% vs 7.3%). Next: map addresses or neighbourhoods to gushim.
 - **No floor, condition, parking or elevator.** These fields are missing from the source, and they explain much of the remaining error.
 - **Pre-sales are out of scope** (see above). A separate model would need a source that flags subsidised deals.
-- **Market level is frozen at the training cutoff** (end of 2025). Tree models do not extrapolate trends. Refitting monthly on all data is automated in `.github/workflows/monthly-retrain.yml`, but the new metrics still need a human review.
-- **One price range for all cities.** The ±16.8% range should be computed per city, since errors vary from 8% to 16%.
+- **The market level is frozen at the last training month** (Jun 2026). Tree models cannot extrapolate the date trend, so a later date gets the same market effect. A design that predicts price relative to a separately nowcast city index is proposed in [DECISIONS #18](DECISIONS.md#18-limitation-the-date-trend-cannot-be-extrapolated).
+- **One test window.** The metrics come from a single 6-month split. A rolling-origin backtest would show how stable they are over time.
+- **The monthly refresh workflow** retrains and uploads the results for review, but does not deploy and has no metric gate yet.
 
 ## Author
 

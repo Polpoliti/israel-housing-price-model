@@ -56,21 +56,28 @@ Each rule logs how many rows it removes (`make data` prints them).
 
 ## 8. Baselines
 
-1. **Median price/m² × area**, using the gush median when the gush has at least 5 training deals, and the city median otherwise. This is roughly how an appraiser would get a first number.
+1. **Trend-adjusted block median.** Each training deal's price per m² is divided by a monthly price index of its city (trailing 3-month median, from training data only). The gush median of that ratio (the city's, for gushim with fewer than 5 deals) times the city's last known index value, times the area, gives the estimate. No information from the test period is used. This is roughly how an appraiser would get a first number.
 2. **Ridge regression** on the same features as LightGBM, with one-hot encoded categories.
 
 A model only earns its complexity if it clearly beats both.
+
+- **Fixed after an external review:** the first version of baseline 1 pooled 2019 to 2025 prices without adjusting for time, so it under-predicted 2026 deals by 13.6% at the median and scored 19.4% MAPE, worse than Ridge. Only 1.1% of test deals used the city fallback, so the fallback was not the problem; the time trend was. The trend-adjusted version is a stronger and fairer baseline, and it narrows LightGBM's lead.
 
 ## 9. Explanations with LightGBM's built-in SHAP
 
 - **Decided:** per-request explanations use `predict(pred_contrib=True)`, which returns exact TreeSHAP values without running the `shap` library in the API. The `shap` library is used only for the global summary figure.
 - **Why:** this is fast and exact, with one less heavy dependency at serving time. Because the target is log price, each contribution `c` is shown as a `exp(c) − 1` percent effect. The effects multiply back to the predicted price, and a test checks that.
 
-## 10. Price range from real test errors
+## 10. Price range: split-conformal, per city and per mode
 
-- **Decided:** the UI's range is ±q, where q is the 80th percentile of relative error on the test set.
-- **Alternatives:** quantile regression models or conformal prediction.
-- **Why:** this is the simplest range that is honest. It is based on measured errors, so 80% of held-out deals fell inside it. Next step: compute it per city, since errors differ a lot between cities.
+- **Before (replaced):** one global ±q, with q the 80th percentile of relative error **on the test set itself**. Its 79% test coverage held by construction, ranged from 69% (Haifa) to 91% (Holon) by city, and fell to 60% for city-level estimates.
+- **Decided:** split-conformal intervals (`intervals.py`).
+  - A model trained before the calibration window (the 6 months before the test window) scores that window. It never trained on it.
+  - Residuals are taken in log space, and the lower and upper tails are separate quantiles, so the range can be asymmetric.
+  - One pair of quantiles per city and mode (with gush / city-level). A stratum with fewer than 200 calibration deals uses the quantiles pooled over all cities for that mode; the evaluation file lists which strata fell back.
+  - Coverage is then measured on the test window, which neither the calibration nor the quantiles saw.
+- **How the live model uses it:** the live model is refit on all data with the same settings and reuses the calibration quantiles as multiplicative offsets. This assumes its errors on new deals are no larger than the calibration model's; it trains on more and more recent data, so if anything the range is slightly conservative.
+- **Alternatives:** quantile regression (two more models, no coverage guarantee) or conformalized quantile regression (better adaptivity, more complexity).
 
 ## 11. Experiment tracking: MLflow with a local SQLite store
 
@@ -84,10 +91,14 @@ A model only earns its complexity if it clearly beats both.
   - On Streamlit Community Cloud, the UI loads the model in-process (`HOUSING_USE_API` unset), because that platform runs a single process.
 - **Why:** one image keeps the build simple, and the in-process mode makes free hosting possible without changing the code.
 
-## 13. The served model is the evaluated model
+## 13. Frozen evaluation, then a refit for serving
 
-- **Decided:** the saved model is the one trained up to the start of the test period, not a refit on all the data.
-- **Why:** the metrics in the README then describe exactly the model that is served. The cost is that the model lacks the last 6 months of market movement. Refitting on all data before deploying is an easy next step, once there is a separate holdout to check it.
+- **Before (replaced):** the served model was the evaluated model, trained only up to the start of the test window. Its estimates lagged the market by 6 months.
+- **Decided:**
+  1. The evaluation is run once per data version and frozen: models trained only on deals before the test window are scored on it, with and without the gush, and the result is written to `models/evaluation/test_<start>_<end>.json` with the windows, settings and git commit.
+  2. The live model uses the same settings, refit on all deals up to the latest one.
+  3. The app and README only report the frozen numbers, and say that the live model was retrained afterwards. The live model is never scored on the test window, because it has seen it.
+- **Why:** reported metrics stay honest, and the served model knows the most recent market. A test (`test_train.py`) checks that the evaluation's training window ends before its test window and that the deployed model covers all the data.
 
 ## 14. Scope: existing apartments only (pre-sales excluded)
 
@@ -115,7 +126,7 @@ A model only earns its complexity if it clearly beats both.
 
 ## 16. The trained model is committed (compressed), raw data is not
 
-- **Decided:** commit `models/model.joblib` (about 9 MB with joblib compression), the reference deals the UI uses for its comparison chart (0.5 MB, deal attributes only, no personal data), and the metrics.
+- **Decided:** commit `models/model.joblib` (both models, compressed), the reference deals the UI uses for its comparison chart (deal attributes only, no personal data), and the frozen evaluation JSON files.
 - **Alternatives:**
   - A GitHub Release asset or the Hugging Face Hub. Both add a download step, plus a token while the repo is private.
   - Training inside the deployment. That needs the 230 MB raw download and about 30 minutes of compute at every start.
