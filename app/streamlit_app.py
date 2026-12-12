@@ -48,7 +48,7 @@ def get_prediction(payload: dict) -> dict:
 st.title("Israeli Apartment Price Estimator")
 st.caption(
     "LightGBM model trained on Israel Tax Authority deal records for 10 large cities. "
-    "[Source code](https://github.com/) · Not financial advice."
+    "[Source code](https://github.com/polpoliti/israel-housing-price-model) · Not financial advice."
 )
 
 with st.sidebar:
@@ -113,10 +113,15 @@ with left:
             marker_color=["#c0392b" if v < 0 else "#2e7d32" for v in contrib.values],
             text=[f"{v:+.1f}%" for v in contrib.values],
             textposition="outside",
+            cliponaxis=False,
         )
     )
+    span = max(abs(contrib.min()), abs(contrib.max()), 1)
+    fig.update_xaxes(
+        range=[min(contrib.min(), 0) - 0.35 * span, max(contrib.max(), 0) + 0.35 * span]
+    )
     fig.update_layout(
-        xaxis_title=f"Effect on price vs. average deal (₪{result['base_price']:,.0f})",
+        xaxis_title=f"Effect on price in % vs. average deal (₪{result['base_price']:,.0f})",
         height=380,
         margin={"l": 10, "r": 30, "t": 10, "b": 40},
     )
