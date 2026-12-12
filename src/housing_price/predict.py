@@ -107,7 +107,8 @@ def predict_one(
     # Interval from the test-set relative error (stored at train time), not a guess.
     rel = bundle.get("interval_rel_error", 0.15)
     contributions = {
-        FEATURE_LABELS[f]: float(100 * (np.exp(c) - 1)) for f, c in zip(FEATURES, contrib[:-1])
+        FEATURE_LABELS[f]: float(100 * (np.exp(c) - 1))
+        for f, c in zip(FEATURES, contrib[:-1], strict=True)
     }
     return Prediction(
         price=price,
