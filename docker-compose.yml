@@ -1,0 +1,22 @@
+services:
+  api:
+    build: .
+    image: israel-housing-price
+    ports: ["8000:8000"]
+    volumes: ["./models:/app/models:ro"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 5
+
+  ui:
+    image: israel-housing-price
+    command: ["streamlit", "run", "app/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    ports: ["8501:8501"]
+    volumes: ["./models:/app/models:ro"]
+    environment:
+      HOUSING_USE_API: "1"
+      HOUSING_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
