@@ -22,6 +22,7 @@ SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from i18n import LANGUAGES, city_name, t  # noqa: E402
 from module_refresh import drop_stale_modules, mark_imported  # noqa: E402
 
 # After a redeploy, Streamlit Cloud re-runs this script in the old process; make sure
@@ -30,7 +31,12 @@ if drop_stale_modules("housing_price", SRC_DIR):
     st.cache_data.clear()
     st.cache_resource.clear()
 
-from housing_price.comps import comparable_deals, criteria_text  # noqa: E402
+from housing_price.comps import (  # noqa: E402
+    AGE_TOLERANCE,
+    AREA_TOLERANCE,
+    ROOMS_TOLERANCE,
+    comparable_deals,
+)
 from housing_price.config import CITIES, settings  # noqa: E402
 from housing_price.predict import load_bundle, load_evaluation, predict_one  # noqa: E402
 
@@ -41,7 +47,7 @@ REPO_URL = "https://github.com/Polpoliti/israel-housing-price-model"
 # Series colours for the evaluation charts (validated for colour-vision deficiency).
 MODE_LABELS = {"with_gush": "With gush", "city_level": "City-level"}
 MODE_COLORS = {"with_gush": "#257de0", "city_level": "#f47230", "baseline": "#00b894"}
-TYPE_LABELS = {"apartment": "Apartment", "garden": "Garden apartment", "rooftop": "Rooftop"}
+PROPERTY_TYPES = ["apartment", "garden", "rooftop"]
 
 # Model features grouped into the factors a buyer thinks in. SHAP values are
 # additive in log space, so a group's effect is the product of its members' effects,
@@ -136,6 +142,54 @@ button[data-baseweb="tab"] p {{ font-size: 0.95rem; font-weight: 500; }}
 )
 
 
+_, lang_col = st.columns([5, 1])
+lang = lang_col.segmented_control(
+    "Language",
+    list(LANGUAGES),
+    default=st.query_params.get("lang", "en") if st.query_params.get("lang") in LANGUAGES else "en",
+    format_func=LANGUAGES.get,
+    label_visibility="collapsed",
+    key="lang",
+)
+lang = lang or "en"
+st.query_params["lang"] = lang
+if lang == "he":
+    st.markdown(
+        """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap');
+.hero, .stMarkdown, .stSelectbox, .stNumberInput, div[data-testid="stAlert"],
+button[data-baseweb="tab"] { direction: rtl; text-align: right;
+  font-family: Assistant, Inter, sans-serif; }
+div[data-baseweb="tab-list"] { direction: rtl; }
+.hero-badge { margin-left: 0; margin-right: 0.6rem; }
+.range-wrap, .js-plotly-plot, div[data-testid="stDataFrame"] { direction: ltr; }
+</style>
+""",
+        unsafe_allow_html=True,
+    )
+
+
+def tr(key: str, **values: object) -> str:
+    """Text for ``key`` in the selected language."""
+    return t(key, lang, **values)
+
+
+def cname(city: str) -> str:
+    """City name in the selected language."""
+    return city_name(city, lang)
+
+
+def fdate(value: pd.Timestamp) -> str:
+    """A date in the selected language (day month year)."""
+    return f"{value:%d.%m.%Y}" if lang == "he" else f"{value:%d %b %Y}"
+
+
+def fmonth(value: pd.Timestamp) -> str:
+    """A month in the selected language."""
+    return f"{value:%m/%Y}" if lang == "he" else f"{value:%b %Y}"
+
+
 # --- Data, model and helpers ------------------------------------------------------
 
 
@@ -174,7 +228,7 @@ def backtest_results() -> dict | None:
 
 
 @st.cache_data
-def gush_options(city: str) -> dict[int, str]:
+def gush_options(city: str, lang: str) -> dict[int, str]:
     """Blocks the live model knows in ``city``, busiest first, labelled with recent prices."""
     known = load_bundle()["gush_by_city"].get(city, set())
     recent = reference_deals()
@@ -182,7 +236,9 @@ def gush_options(city: str) -> dict[int, str]:
     stats = recent.groupby("gush").agg(n=("price", "size"), ppsqm=("ppsqm", "median"))
     stats = stats.sort_values("n", ascending=False)
     return {
-        int(g): f"{int(g)} · {int(row.n):,} deals · ₪{row.ppsqm / 1000:,.0f}K/m²"
+        int(g): t(
+            "gush_option", lang, gush=int(g), n=f"{int(row.n):,}", k=f"{row.ppsqm / 1000:,.0f}"
+        )
         for g, row in stats.iterrows()
     }
 
@@ -270,39 +326,39 @@ gush_m = ev["results"]["with_gush"]["lightgbm"]
 city_m = ev["results"]["city_level"]["lightgbm"]
 total_deals = win["train"]["rows"] + win["test"]["rows"]
 test_n = win["test"]["rows"]
-BADGE_TIP = (
-    "Deals reach the register weeks to months after signing; "
-    "months that are still incomplete are left out."
-)
 live_until = pd.Timestamp(deployed_until())
 eval_until = pd.Timestamp(win["train"]["end"])
+hero_foot = tr(
+    "hero_foot",
+    start=win["test"]["start"],
+    end=win["test"]["end"],
+    eval_until=fmonth(eval_until),
+    live_until=fdate(live_until),
+)
 st.markdown(
     f"""
 <div class="hero">
-  <div class="eyebrow">Machine learning · LightGBM + SHAP · Israel Tax Authority data
-    <span class="hero-badge" title="{BADGE_TIP}">
-      Data updated through {live_until:%d %b %Y} · checked monthly</span>
+  <div class="eyebrow">{tr("eyebrow")}
+    <span class="hero-badge" title="{tr("badge_tip")}">
+      {tr("badge", date=fdate(live_until))}</span>
   </div>
-  <h1>Israeli Apartment Price Estimator</h1>
-  <p>Estimate what an existing apartment in one of Israel's 10 largest cities would sell for,
-  see exactly what drives the price, and compare it with real recent deals.</p>
+  <h1>{tr("title")}</h1>
+  <p>{tr("lede")}</p>
   <div class="hero-kpis">
-    <div class="hero-kpi"><div class="k">Data</div>
+    <div class="hero-kpi"><div class="k">{tr("kpi_data")}</div>
       <div class="v">{total_deals:,}</div>
-      <div class="s">real deals, 2019 to {live_until:%b %Y}</div></div>
-    <div class="hero-kpi"><div class="k">Median error · with gush</div>
+      <div class="s">{tr("kpi_data_sub", date=fmonth(live_until))}</div></div>
+    <div class="hero-kpi"><div class="k">{tr("kpi_gush")}</div>
       <div class="v">{gush_m["median_ape"]:.1f}%</div>
-      <div class="s">on {test_n:,} unseen deals</div></div>
-    <div class="hero-kpi"><div class="k">Median error · city only</div>
+      <div class="s">{tr("kpi_gush_sub", n=f"{test_n:,}")}</div></div>
+    <div class="hero-kpi"><div class="k">{tr("kpi_city")}</div>
       <div class="v">{city_m["median_ape"]:.1f}%</div>
-      <div class="s">same deals, no gush entered</div></div>
-    <div class="hero-kpi"><div class="k">80% range coverage</div>
+      <div class="s">{tr("kpi_city_sub")}</div></div>
+    <div class="hero-kpi"><div class="k">{tr("kpi_cov")}</div>
       <div class="v">{gush_m["interval_coverage"]:.0f}% · {city_m["interval_coverage"]:.0f}%</div>
-      <div class="s">with gush · city only</div></div>
+      <div class="s">{tr("kpi_cov_sub")}</div></div>
   </div>
-  <div class="hero-foot">Tested on deals from {win["test"]["start"]} to {win["test"]["end"]}
-  with a model trained only on earlier deals (up to {eval_until:%b %Y}). The live model was
-  then retrained on all deals through {live_until:%d %b %Y}.</div>
+  <div class="hero-foot">{hero_foot}</div>
 </div>
 """,
     unsafe_allow_html=True,
@@ -313,53 +369,39 @@ form_col, result_col = st.columns([1, 2.05], gap="medium")
 # --- Input form ----------------------------------------------------------------------
 
 with form_col, st.container(border=True):
-    st.markdown('<div class="step">Step 1</div>', unsafe_allow_html=True)
-    card_header("Describe the apartment")
+    st.markdown(f'<div class="step">{tr("step1")}</div>', unsafe_allow_html=True)
+    card_header(tr("describe"))
     c1, c2 = st.columns(2)
-    city = c1.selectbox("City", list(CITIES.values()))
-    property_type = c2.selectbox("Type", list(TYPE_LABELS), format_func=TYPE_LABELS.get)
+    city = c1.selectbox(tr("city"), list(CITIES.values()), format_func=cname)
+    property_type = c2.selectbox(tr("type"), PROPERTY_TYPES, format_func=lambda v: tr(f"type_{v}"))
     c1, c2 = st.columns(2)
-    area = c1.number_input("Area (m²)", min_value=20, max_value=400, value=85, step=5)
-    rooms = c2.number_input("Rooms", min_value=1.0, max_value=8.0, value=3.5, step=0.5)
+    area = c1.number_input(tr("area"), min_value=20, max_value=400, value=85, step=5)
+    rooms = c2.number_input(tr("rooms"), min_value=1.0, max_value=8.0, value=3.5, step=0.5)
     year_built = st.number_input(
-        "Year built", min_value=1900, max_value=date.today().year, value=1995, step=1
+        tr("year_built"), min_value=1900, max_value=date.today().year, value=1995, step=1
     )
-    options = gush_options(city)
+    options = gush_options(city, lang)
     gush = st.selectbox(
-        "Block (gush), optional",
+        tr("gush"),
         list(options),
         index=None,
         format_func=options.get,
-        placeholder="Not sure: city-level estimate",
-        help="The cadastral block pins down the neighbourhood and makes the estimate much "
-        "more precise. Type to search. To find yours, search the address on "
-        "govmap.gov.il and read the gush (גוש) number.",
+        placeholder=tr("gush_placeholder"),
+        help=tr("gush_help"),
     )
-    st.markdown(
-        '<div class="note">Find your gush: search the address on '
-        '<a href="https://www.govmap.gov.il" target="_blank">govmap.gov.il</a>. '
-        f"Listed: {len(options):,} blocks in {city} with deals since 2023.</div>",
-        unsafe_allow_html=True,
-    )
+    govmap = '<a href="https://www.govmap.gov.il" target="_blank">govmap.gov.il</a>'
+    note(tr("gush_find", link=govmap, n=f"{len(options):,}", city=cname(city)))
 
 with form_col, st.container(border=True):
-    card_header("How it works")
+    card_header(tr("how_title"))
     st.markdown(
-        f"""
-<div class="note" style="font-size:0.84rem; padding-bottom:0.6rem">
-<b>1. Data.</b> {total_deals:,} official whole-apartment
-sales since 2019, including new buildings sold at completion; partial shares, bulk deals and
-pre-sales are excluded.<br><br>
-<b>2. Model.</b> LightGBM, tuned with Optuna and tested on the most recent 6 months it never
-saw, so the error reflects how it prices <i>future</i> deals.<br><br>
-<b>3. Explanation.</b> SHAP splits every estimate into the contribution of each factor.
-</div>
-""",
+        '<div class="note" style="font-size:0.84rem; padding-bottom:0.6rem">'
+        f"{tr('how_body', n=f'{total_deals:,}')}</div>",
         unsafe_allow_html=True,
     )
 
 if area / rooms < 8:
-    form_col.warning("Under 8 m² per room is not realistic; please check area and rooms.")
+    form_col.warning(tr("bad_rooms"))
     st.stop()
 
 payload = {
@@ -373,12 +415,19 @@ payload = {
 try:
     result = get_prediction(payload)
 except Exception as exc:  # shown to the user rather than crashing the page
-    result_col.error(f"The estimate could not be computed: {exc}")
+    result_col.error(tr("error", error=exc))
     st.stop()
 
 gush_used = result.get("location_level") == "gush"
-for note in result.get("notes", []):
-    form_col.warning(note)
+status = result.get("gush_status")
+if lang == "he" and status in ("unknown", "other_city"):
+    other = next(
+        (c for c, gs in load_bundle()["gush_by_city"].items() if gush in gs and c != city), ""
+    )
+    form_col.warning(tr(f"note_{status}", gush=gush, city=cname(city), other=cname(other)))
+else:
+    for message in result.get("notes", []):
+        form_col.warning(message)
 
 # --- Numbers for the result card ------------------------------------------------------
 
@@ -392,42 +441,56 @@ percentile = 100 * (city_recent["ppsqm"] < ppsqm).mean()
 similar, scope = comparable_deals(
     ref, city, property_type, area, rooms, int(year_built), gush if gush_used else None
 )
+scope = tr("scope_gush", gush=scope.split()[-1]) if scope.startswith("gush") else cname(city)
 
 mode_key = "with_gush" if gush_used else "city_level"
 held_out = city_eval(mode_key, city)
 range_cov = held_out["interval_coverage"]
 pill = "up" if vs_city >= 0 else "down"
-tip = (
-    ""
-    if gush_used
-    else '<div class="tip">💡 Add the <b>gush</b> to move from a city-level to a '
-    "neighbourhood-level estimate. Location is the biggest driver of price.</div>"
+tip = "" if gush_used else f'<div class="tip">{tr("tip")}</div>'
+
+summary = tr(
+    "summary",
+    type=tr(f"type_{property_type}"),
+    area=area,
+    rooms=f"{rooms:g}",
+    year=year_built,
+    scope=scope,
+)
+typical = tr(
+    "typical_gush" if gush_used else "typical_city",
+    city=cname(city),
+    err=f"{held_out['median_ape']:.1f}",
+)
+rank = ordinal(round(percentile)) if lang == "en" else round(percentile)
+criteria = tr("criteria", area=round(AREA_TOLERANCE * 100), rooms=f"{ROOMS_TOLERANCE:g}") + tr(
+    "criteria_year", lo=int(year_built) - AGE_TOLERANCE, hi=int(year_built) + AGE_TOLERANCE
 )
 
 with result_col, st.container(border=True):
     st.markdown(
         f"""
-<div class="step">Step 2 · Your estimate</div>
+<div class="step">{tr("step2")}</div>
 <div class="price">₪{result["price"]:,.0f}</div>
-<div class="price-sub">{TYPE_LABELS[property_type]} · {area} m² · {rooms:g} rooms · built
-{year_built} · {scope}</div>
-<div class="price-sub" style="font-size:0.8rem">Typical error for {
-            "gush-level" if gush_used else "city-level"
-        } estimates in {city}: {held_out["median_ape"]:.1f}% (median, held-out deals)</div>
+<div class="price-sub">{summary}</div>
+<div class="price-sub" style="font-size:0.8rem">{typical}</div>
 <div class="range-wrap">
   <div class="range-bar"><div class="range-dot"></div></div>
-  <div class="range-ends"><span><b>{fmt_price(result["price_low"])}</b> low</span>
-    <span>80% range · {range_cov:.0f}% of held-out {city} deals fell inside</span>
-    <span>high <b>{fmt_price(result["price_high"])}</b></span></div>
+  <div class="range-ends">
+    <span dir="auto"><b dir="ltr">{fmt_price(result["price_low"])}</b> {tr("low")}</span>
+    <span dir="auto">{tr("range", cov=f"{range_cov:.0f}", city=cname(city))}</span>
+    <span dir="auto">{tr("high")} <b dir="ltr">{fmt_price(result["price_high"])}</b></span>
+  </div>
 </div>
 <div class="stats">
-  <div class="stat"><div class="k">Price per m²</div><div class="v">₪{ppsqm:,.0f}</div>
-    <div class="s"><span class="pill {pill}">{vs_city:+.0f}%</span> vs. {city} median</div></div>
-  <div class="stat"><div class="k">Position in {city}</div>
-    <div class="v">{ordinal(round(percentile))} percentile</div>
-    <div class="s">pricier per m² than {percentile:.0f}% of deals</div></div>
-  <div class="stat"><div class="k">Comparable deals</div><div class="v">{len(similar):,}</div>
-    <div class="s">in {scope} since 2023</div></div>
+  <div class="stat"><div class="k">{tr("ppsqm")}</div><div class="v">₪{ppsqm:,.0f}</div>
+    <div class="s"><span class="pill {pill}" dir="ltr">{vs_city:+.0f}%</span>
+      {tr("vs_median", city=cname(city))}</div></div>
+  <div class="stat"><div class="k">{tr("position", city=cname(city))}</div>
+    <div class="v">{tr("percentile", rank=rank)}</div>
+    <div class="s">{tr("pricier", pct=f"{percentile:.0f}")}</div></div>
+  <div class="stat"><div class="k">{tr("comparables")}</div><div class="v">{len(similar):,}</div>
+    <div class="s">{tr("comparables_sub", scope=scope)}</div></div>
 </div>
 {tip}
 """,
@@ -444,17 +507,17 @@ with result_col, st.container(border=True):
         delta = running * pct / 100
         steps.append((name, delta))
         running += delta
-    card_header(
-        "Why this price: from the average deal to this estimate",
-        "Each step shows how much one factor adds or removes, in shekels "
-        "(SHAP values from the LightGBM model)",
-    )
+    card_header(tr("why_title"), tr("why_sub"))
     fig = go.Figure(
         go.Waterfall(
             orientation="v",
             x=[
                 label.replace(" ", "<br>", 1)
-                for label in ["Average deal", *[s[0] for s in steps], "This estimate"]
+                for label in [
+                    tr("average_deal"),
+                    *[tr(f"factor_{s[0]}") for s in steps],
+                    tr("this_estimate"),
+                ]
             ],
             measure=["absolute", *["relative"] * len(steps), "total"],
             y=[base, *[s[1] for s in steps], 0],
@@ -477,26 +540,30 @@ with result_col, st.container(border=True):
     )
     chart(fig, 300)
     largest = effects.index[0]
+    factor = tr(f"factor_{largest}")
     note(
-        f"The average deal in the training data is {fmt_price(base)}. For this apartment, "
-        f"<b>{largest.lower()}</b> matters most ({effects.iloc[0]:+.0f}%). Effects multiply, "
-        "so their order changes the shekel size of each step but not the final estimate."
+        tr(
+            "why_note",
+            base=fmt_price(base),
+            factor=factor.lower() if lang == "en" else factor,
+            pct=f'<span dir="ltr">{effects.iloc[0]:+.0f}%</span>',
+        )
     )
 
 st.markdown("")
 tab_deals, tab_market, tab_eval, tab_model = st.tabs(
-    ["Comparable deals", "City prices", "Model evaluation", "About the model"]
+    [tr("tab_deals"), tr("tab_market"), tr("tab_eval"), tr("tab_model")]
 )
 
 with tab_deals:
     if similar.empty:
-        st.info("No comparable deals in the reference data.")
+        st.info(tr("no_comps"))
     else:
         left, right = st.columns([1.15, 1], gap="medium")
         with left, st.container(border=True):
             card_header(
-                "Where this estimate sits",
-                f"{len(similar):,} deals in {scope} since 2023: {criteria_text(int(year_built))}",
+                tr("where_title"),
+                tr("where_sub", n=f"{len(similar):,}", scope=scope, criteria=criteria),
             )
             prices = similar["price"] / 1e6
             fig = go.Figure(
@@ -512,41 +579,38 @@ with tab_deals:
                 x=result["price"] / 1e6,
                 y=1,
                 yref="paper",
-                text="This estimate",
+                text=tr("this_estimate"),
                 showarrow=False,
                 xanchor="left",
                 xshift=6,
                 font={"color": ACCENT},
             )
-            fig.update_xaxes(title="Sale price (₪M)", range=[0, prices.quantile(0.99) * 1.1])
-            fig.update_yaxes(title="Deals")
+            fig.update_xaxes(title=tr("sale_price_axis"), range=[0, prices.quantile(0.99) * 1.1])
+            fig.update_yaxes(title=tr("deals_axis"))
             chart(fig, 330)
-            note(f"Median of these deals: {fmt_price(similar['price'].median())}.")
+            note(tr("comps_median", price=fmt_price(similar["price"].median())))
         with right, st.container(border=True):
-            card_header("Most recent comparable deals", "Official records, newest first")
+            card_header(tr("recent_title"), tr("recent_sub"))
             latest = similar.sort_values("deal_date", ascending=False).head(9)
             table = pd.DataFrame(
                 {
-                    "Date": latest["deal_date"].dt.strftime("%b %Y"),
-                    "Gush": latest["gush"].astype(int).astype(str),
-                    "Rooms": latest["rooms"].map("{:g}".format),
-                    "m²": latest["area_sqm"].round().astype(int),
-                    "Price": latest["price"].map(lambda v: f"₪{v:,.0f}"),
-                    "₪/m²": latest["ppsqm"].map(lambda v: f"{v:,.0f}"),
+                    tr("col_date"): latest["deal_date"].map(fmonth),
+                    tr("col_gush"): latest["gush"].astype(int).astype(str),
+                    tr("col_rooms"): latest["rooms"].map("{:g}".format),
+                    tr("col_area"): latest["area_sqm"].round().astype(int),
+                    tr("col_price"): latest["price"].map(lambda v: f"₪{v:,.0f}"),
+                    tr("col_ppsqm"): latest["ppsqm"].map(lambda v: f"{v:,.0f}"),
                 }
             )
             st.dataframe(table, hide_index=True, width="stretch", height=35 * (len(table) + 1) + 3)
 
 with tab_market, st.container(border=True):
-    card_header(
-        "Median price per m² by city",
-        f"Deals in the last 12 months of data, to {recent['deal_date'].max():%B %Y}",
-    )
+    card_header(tr("city_title"), tr("city_sub", month=fmonth(recent["deal_date"].max())))
     by_city = recent.groupby("city")["ppsqm"].median().sort_values()
     fig = go.Figure(
         go.Bar(
             x=by_city.values,
-            y=by_city.index,
+            y=[cname(c) for c in by_city.index],
             orientation="h",
             marker_color=[ACCENT if c == city else SOFT for c in by_city.index],
             text=[f"₪{v:,.0f}" for v in by_city.values],
@@ -563,7 +627,7 @@ with tab_market, st.container(border=True):
         yanchor="bottom",
         xanchor="left",
         xshift=6,
-        text=f"This estimate<br>₪{ppsqm:,.0f}/m²",
+        text=tr("city_annotation", value=f"₪{ppsqm:,.0f}"),
         align="left",
         showarrow=False,
         font={"color": INK},
@@ -577,9 +641,11 @@ with tab_market, st.container(border=True):
     )
     fig.update_yaxes(showgrid=False)
     chart(fig, 420)
-    note(f"{city} is highlighted. The dotted line is this apartment's estimated price per m².")
+    note(tr("city_note", city=cname(city)))
 
 with tab_eval:
+    if lang == "he":
+        st.caption(tr("english_only"))
     details, backtest = evaluation_details(), backtest_results()
     note(
         f"All figures: frozen evaluation on {test_n:,} deals from {win['test']['start']} to "
@@ -803,6 +869,8 @@ with tab_eval:
             )
 
 with tab_model, st.container(border=True):
+    if lang == "he":
+        st.caption(tr("english_only"))
     res = ev["results"]
 
     def model_card(key: str, title: str, sub: str, highlight: bool = False) -> str:
@@ -857,11 +925,10 @@ same block can differ more than the model knows. Accuracy with the gush is best 
 st.markdown(
     f"""
 <div class="footer">
-  <span>Built by Ariel Politi · Python, LightGBM, SHAP, FastAPI, Streamlit</span>
-  <span><a href="{REPO_URL}">Source code and methodology →</a></span>
+  <span>{tr("footer_built")}</span>
+  <span><a href="{REPO_URL}">{tr("footer_source")}</a></span>
 </div>
-<div class="note" style="margin-top:0.4rem">Data: Israel Tax Authority via over.org.il.
-An estimate, not a valuation or financial advice.</div>
+<div class="note" style="margin-top:0.4rem">{tr("footer_note")}</div>
 """,
     unsafe_allow_html=True,
 )
