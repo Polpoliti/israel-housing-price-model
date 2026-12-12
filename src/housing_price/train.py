@@ -1,0 +1,243 @@
+"""Train baselines and the LightGBM model, log everything to MLflow, save the best.
+
+Flow:
+1. Time split: train = everything before the last ``test_months`` months.
+2. Inside train, a second time split gives a validation window for Optuna.
+3. Fit two baselines and the tuned LightGBM, compare all three on the test set.
+4. Refit LightGBM on the full training period and save it with its encoder.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from typing import Any
+
+import joblib
+import lightgbm as lgb
+import mlflow
+import numpy as np
+import optuna
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from housing_price.config import settings
+from housing_price.evaluate import metrics, segment_report
+from housing_price.features import (
+    CATEGORICAL,
+    NUMERIC,
+    GushEncoder,
+    add_basic_features,
+    build_matrix,
+    time_split,
+)
+
+logger = logging.getLogger(__name__)
+
+BUNDLE_NAME = "model.joblib"
+
+
+def load_clean() -> pd.DataFrame:
+    """Read the processed deals table."""
+    path = settings.processed_dir / "deals.parquet"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing, run `make data` first")
+    return pd.read_parquet(path)
+
+
+# --- Baselines --------------------------------------------------------------
+
+
+def median_ppsqm_baseline(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+    """Predict area x median price per m2 of the gush (city median if gush is unseen)."""
+    gush_med = train.groupby("gush")["price_per_sqm"].median()
+    gush_n = train.groupby("gush").size()
+    city_med = train.groupby("city", observed=True)["price_per_sqm"].median()
+    reliable = gush_med[gush_n >= 5]
+    ppsqm = test["gush"].map(reliable).fillna(test["city"].astype(str).map(city_med))
+    return (ppsqm * test["area_sqm"]).to_numpy()
+
+
+def linear_baseline(x_train: pd.DataFrame, y_train: pd.Series):
+    """Ridge regression on log price with one-hot categories and scaled numerics."""
+    pre = ColumnTransformer(
+        [
+            ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
+            ("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), NUMERIC),
+        ]
+    )
+    model = make_pipeline(pre, Ridge(alpha=1.0))
+    return model.fit(x_train, y_train)
+
+
+# --- LightGBM ---------------------------------------------------------------
+
+
+def lgbm_params(trial: optuna.Trial | None = None, **fixed: Any) -> dict[str, Any]:
+    """Search space for Optuna, or the fixed params when ``trial`` is None."""
+    base = {
+        "objective": "regression_l1",  # L1 on log price ~ minimises relative error
+        "n_estimators": 2000,
+        "random_state": settings.seed,
+        "verbose": -1,
+    }
+    if trial is None:
+        return {**base, **fixed}
+    return {
+        **base,
+        "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.15, log=True),
+        "num_leaves": trial.suggest_int("num_leaves", 31, 255, log=True),
+        "min_child_samples": trial.suggest_int("min_child_samples", 10, 200, log=True),
+        "subsample": trial.suggest_float("subsample", 0.6, 1.0),
+        "subsample_freq": 1,
+        "colsample_bytree": trial.suggest_float("colsample_bytree", 0.5, 1.0),
+        "reg_lambda": trial.suggest_float("reg_lambda", 1e-3, 10.0, log=True),
+    }
+
+
+def tune(x_tr, y_tr, x_val, y_val, n_trials: int) -> tuple[dict[str, Any], int]:
+    """Optuna search on the validation window; returns best params and tree count."""
+
+    def objective(trial: optuna.Trial) -> float:
+        model = lgb.LGBMRegressor(**lgbm_params(trial))
+        model.fit(
+            x_tr,
+            y_tr,
+            eval_set=[(x_val, y_val)],
+            callbacks=[lgb.early_stopping(100, verbose=False)],
+        )
+        trial.set_user_attr("best_iteration", model.best_iteration_)
+        pred = np.exp(model.predict(x_val))
+        return metrics(np.exp(y_val), pred)["mape"]
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study = optuna.create_study(
+        direction="minimize", sampler=optuna.samplers.TPESampler(seed=settings.seed)
+    )
+    study.optimize(objective, n_trials=n_trials)
+    logger.info("best validation MAPE %.2f%% with %s", study.best_value, study.best_params)
+    return study.best_params, study.best_trial.user_attrs["best_iteration"]
+
+
+# --- Orchestration ----------------------------------------------------------
+
+
+def run(n_trials: int | None = None) -> dict[str, dict[str, float]]:
+    """Train, evaluate and save. Returns the test metrics of every model."""
+    n_trials = n_trials if n_trials is not None else settings.optuna_trials
+    df = load_clean()
+    train, test = time_split(df, settings.test_months)
+    fit_part, val_part = time_split(train, settings.test_months)
+    logger.info(
+        "train %d (%s..%s), test %d (%s..%s)",
+        len(train),
+        train.deal_date.min().date(),
+        train.deal_date.max().date(),
+        len(test),
+        test.deal_date.min().date(),
+        test.deal_date.max().date(),
+    )
+
+    mlflow.set_tracking_uri(settings.mlflow_uri)
+    mlflow.set_experiment("israel-housing-price")
+    results: dict[str, dict[str, float]] = {}
+    split_info = {
+        "train_rows": len(train),
+        "test_rows": len(test),
+        "test_start": str(test.deal_date.min().date()),
+        "test_end": str(test.deal_date.max().date()),
+    }
+
+    # Baseline 1: median price per m2
+    with mlflow.start_run(run_name="baseline_median_ppsqm"):
+        pred = median_ppsqm_baseline(train, test)
+        results["median_ppsqm"] = metrics(test["price"], pred)
+        mlflow.log_params(split_info)
+        mlflow.log_metrics({f"test_{k}": v for k, v in results["median_ppsqm"].items()})
+
+    # Encoder fit on the full training period for the final comparison
+    encoder = GushEncoder().fit(train)
+    x_train, y_train = build_matrix(train, encoder), np.log(train["price"])
+    x_test = build_matrix(test, encoder)
+
+    # Baseline 2: linear regression
+    with mlflow.start_run(run_name="baseline_ridge"):
+        ridge = linear_baseline(x_train, y_train)
+        results["ridge"] = metrics(test["price"], np.exp(ridge.predict(x_test)))
+        mlflow.log_params(split_info)
+        mlflow.log_metrics({f"test_{k}": v for k, v in results["ridge"].items()})
+
+    # Main model: tune on (fit_part -> val_part) with an encoder that never sees val
+    val_encoder = GushEncoder().fit(fit_part)
+    best_params, best_iter = tune(
+        build_matrix(fit_part, val_encoder),
+        np.log(fit_part["price"]),
+        build_matrix(val_part, val_encoder),
+        np.log(val_part["price"]),
+        n_trials,
+    )
+    params = lgbm_params(None, **best_params, subsample_freq=1)
+    # Slightly more trees than the validation optimum, since the refit sees more data.
+    params["n_estimators"] = int(best_iter * 1.1)
+    with mlflow.start_run(run_name="lightgbm"):
+        model = lgb.LGBMRegressor(**params).fit(x_train, y_train)
+        test = test.assign(pred=np.exp(model.predict(x_test)))
+        results["lightgbm"] = metrics(test["price"], test["pred"])
+        segments = segment_report(test)
+        mlflow.log_params({**split_info, **params, "optuna_trials": n_trials})
+        mlflow.log_metrics({f"test_{k}": v for k, v in results["lightgbm"].items()})
+        mlflow.log_text(segments.to_csv(index=False), "segments.csv")
+
+    for name, m in results.items():
+        logger.info(
+            "%-14s MAE %9.0f  MAPE %5.1f%%  within10 %5.1f%%",
+            name,
+            m["mae"],
+            m["mape"],
+            m["within_10pct"],
+        )
+
+    _save(model, encoder, train, test, segments, results, split_info)
+    return results
+
+
+def _save(model, encoder, train, test, segments, results, split_info) -> None:
+    """Persist the model bundle, a reference sample for the UI, and metrics."""
+    settings.models_dir.mkdir(parents=True, exist_ok=True)
+    # Comparable deals for the UI: recent deals only, small enough to ship.
+    reference = pd.concat([train, test.drop(columns="pred")]).query(
+        "deal_date >= @pd.Timestamp('2023-01-01')"
+    )
+    bundle = {
+        "model": model,
+        "encoder": encoder,
+        "categories": {c: list(add_basic_features(train)[c].cat.categories) for c in CATEGORICAL},
+        "trained_until": str(train.deal_date.max().date()),
+    }
+    joblib.dump(bundle, settings.models_dir / BUNDLE_NAME)
+    reference[
+        ["deal_date", "city", "gush", "property_type", "area_sqm", "rooms", "year_built", "price"]
+    ].to_parquet(settings.models_dir / "reference_deals.parquet", index=False)
+    test.to_parquet(settings.models_dir / "test_predictions.parquet", index=False)
+    segments.to_csv(settings.models_dir / "segments.csv", index=False)
+    with (settings.models_dir / "metrics.json").open("w") as fh:
+        json.dump({"split": split_info, "test": results}, fh, indent=2)
+    logger.info("saved model bundle to %s", settings.models_dir)
+
+
+def main() -> None:
+    """CLI entry point: ``python -m housing_price.train [--trials N]``."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trials", type=int, default=None, help="Optuna trials")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    run(args.trials)
+
+
+if __name__ == "__main__":
+    main()
