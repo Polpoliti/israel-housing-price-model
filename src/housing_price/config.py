@@ -28,6 +28,9 @@ CITIES: dict[int, str] = {
 }
 
 
+BUNDLE_NAME = "model.joblib"
+
+
 class Settings(BaseSettings):
     """Runtime settings, overridable through environment variables."""
 

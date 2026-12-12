@@ -20,6 +20,9 @@ data/processed/*
 models/*
 !models/.gitkeep
 !models/metrics.json
+!models/model.joblib
+!models/reference_deals.parquet
+!models/segments.csv
 mlruns/
 mlartifacts/
 *.db

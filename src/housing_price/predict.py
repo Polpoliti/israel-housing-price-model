@@ -16,9 +16,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from housing_price.config import settings
+from housing_price.config import BUNDLE_NAME, settings
 from housing_price.features import CATEGORICAL, FEATURES, build_matrix
-from housing_price.train import BUNDLE_NAME
 
 FEATURE_LABELS = {
     "city": "City",

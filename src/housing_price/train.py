@@ -26,7 +26,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from housing_price.config import settings
+from housing_price.config import BUNDLE_NAME, settings
 from housing_price.evaluate import metrics, segment_report
 from housing_price.features import (
     CATEGORICAL,
@@ -38,8 +38,6 @@ from housing_price.features import (
 )
 
 logger = logging.getLogger(__name__)
-
-BUNDLE_NAME = "model.joblib"
 
 
 def load_clean() -> pd.DataFrame:
@@ -223,7 +221,7 @@ def _save(model, encoder, train, test, segments, results, split_info) -> None:
             np.quantile(np.abs(test["pred"] - test["price"]) / test["price"], 0.8)
         ),
     }
-    joblib.dump(bundle, settings.models_dir / BUNDLE_NAME)
+    joblib.dump(bundle, settings.models_dir / BUNDLE_NAME, compress=3)
     reference[
         ["deal_date", "city", "gush", "property_type", "area_sqm", "rooms", "year_built", "price"]
     ].to_parquet(settings.models_dir / "reference_deals.parquet", index=False)
