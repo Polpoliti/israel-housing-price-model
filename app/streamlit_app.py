@@ -19,6 +19,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from housing_price.comps import comparable_deals, criteria_text
 from housing_price.config import CITIES, settings
 from housing_price.predict import load_bundle, load_evaluation, predict_one
 
@@ -321,14 +322,9 @@ ppsqm = result["price"] / area
 vs_city = 100 * (ppsqm / city_recent["ppsqm"].median() - 1)
 percentile = 100 * (city_recent["ppsqm"] < ppsqm).mean()
 
-similar = ref[
-    (ref["city"] == city)
-    & ref["area_sqm"].between(area * 0.8, area * 1.2)
-    & ref["rooms"].between(rooms - 1, rooms + 1)
-]
-scope = city
-if gush_used and (similar["gush"] == gush).sum() >= 10:
-    similar, scope = similar[similar["gush"] == gush], f"gush {gush}"
+similar, scope = comparable_deals(
+    ref, city, property_type, area, rooms, int(year_built), gush if gush_used else None
+)
 
 mode_key = "with_gush" if gush_used else "city_level"
 held_out = city_eval(mode_key, city)
@@ -431,7 +427,7 @@ with tab_deals:
         with left, st.container(border=True):
             card_header(
                 "Where this estimate sits",
-                f"{len(similar):,} deals in {scope} since 2023 with ±20% area and ±1 room",
+                f"{len(similar):,} deals in {scope} since 2023: {criteria_text(int(year_built))}",
             )
             prices = similar["price"] / 1e6
             fig = go.Figure(
