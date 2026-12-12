@@ -55,7 +55,8 @@ cells = [
     nbf.v4.new_code_cell(
         "g = df.groupby(['city', 'gush']).filter(lambda x: len(x) >= 20)\n"
         "gush_med = g.groupby(['city', 'gush'])['price_per_sqm'].median()\n"
-        "spread = gush_med.groupby('city').describe()[['count', 'min', '25%', '50%', '75%', 'max']]\n"
+        "cols = ['count', 'min', '25%', '50%', '75%', 'max']\n"
+        "spread = gush_med.groupby('city').describe()[cols]\n"
         "spread.assign(max_over_min=spread['max'] / spread['min']).round(1)"
     ),
     nbf.v4.new_markdown_cell("## Area, rooms and building age"),
