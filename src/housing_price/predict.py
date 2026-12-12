@@ -139,7 +139,8 @@ def predict_one(
     for col in CATEGORICAL:  # same category codes as in training
         x[col] = pd.Categorical(x[col].astype(str), categories=bundle["categories"][col])
 
-    model = bundle["model"]
+    # City-level inputs use the model trained with every gush hidden (decision 19).
+    model = bundle["model"] if gush_status == "used" else bundle["city_model"]
     contrib = model.predict(x, pred_contrib=True)[0]  # one value per feature + bias
     log_price = float(contrib.sum())
     price = float(np.exp(log_price))

@@ -1,5 +1,6 @@
 import lightgbm as lgb
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -21,8 +22,13 @@ def client(clean_deals, monkeypatch):
     enc = GushEncoder().fit(clean_deals)
     x = build_matrix(clean_deals, enc)
     model = lgb.LGBMRegressor(n_estimators=30, verbose=-1).fit(x, np.log(clean_deals["price"]))
+    x_city = build_matrix(clean_deals.assign(gush=-1), enc)
+    city_model = lgb.LGBMRegressor(n_estimators=30, verbose=-1).fit(
+        x_city, np.log(clean_deals["price"])
+    )
     bundle = {
         "model": model,
+        "city_model": city_model,
         "encoder": enc,
         "categories": {
             c: list(add_basic_features(clean_deals)[c].cat.categories) for c in CATEGORICAL
@@ -129,3 +135,14 @@ def test_range_is_wider_at_city_level(client):
         return (b["price_high"] - b["price_low"]) / b["price"]
 
     assert width(no_gush) > width(with_gush)
+
+
+def test_city_level_inputs_use_the_city_model(client):
+    bundle = predict_module.load_bundle()
+    no_gush = {k: v for k, v in VALID.items() if k != "gush"}
+    body = client.post("/predict", json=no_gush).json()
+    frame = predict_module.to_frame("Tel Aviv-Yafo", "apartment", 85, 3.5, 1995, None, None, bundle)
+    x = build_matrix(frame, bundle["encoder"])
+    for col in CATEGORICAL:
+        x[col] = pd.Categorical(x[col].astype(str), categories=bundle["categories"][col])
+    assert body["price"] == pytest.approx(float(np.exp(bundle["city_model"].predict(x)[0])))

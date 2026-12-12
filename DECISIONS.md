@@ -138,3 +138,18 @@ Triggered by an external review: the comparable deals for a Tel Aviv resale had 
   2. The model predicts `log(price) - log(index[city, month])`, so it learns location, size and age effects that are stable over time, with no date feature.
   3. The index is nowcast separately for months after the data (last value, or a simple trend or ARIMA model with its own backtest), and the estimate is `exp(relative) x index_nowcast`.
   This makes the time assumption explicit and testable, and a refresh only needs a new index value, not a full retrain. It needs a rolling-origin backtest to show it beats the current model on future windows.
+
+## 19. City-level estimates: a separate model, not gush masking
+
+- **The problem:** every training deal has a gush, but most users leave it empty. An empty gush became "city mean encoding, 0 deals", an input the model never saw in training. City-level estimates had a 13.3% median error on the test set (7.6% with the gush).
+- **Experiment** (`scripts/experiment_gush_masking.py`, same fixed LightGBM settings, results in `models/evaluation/experiment_gush_masking.json`). The choice was made on the **validation** window (Jul to Dec 2025, model trained before it); test numbers are shown for the record only.
+
+| Variant | Validation: MAPE with gush | Validation: median error, city-level | Test: MAPE with gush | Test: median error, city-level |
+| --- | --- | --- | --- | --- |
+| No masking (previous) | 13.62% | 14.14% | 11.94% | 13.33% |
+| Gush hidden on 15% of rows | 13.75% | 11.51% | 12.07% | 10.98% |
+| Gush hidden on 25% of rows | 14.04% | 11.61% | 12.16% | 10.88% |
+| **Separate city-level model** | **13.62%** | **11.29%** | **11.94%** | **10.51%** |
+
+- **Decided:** a second LightGBM trained with every gush hidden, used only when no valid gush is given. Masking was rejected because it made gush-level estimates worse, which was the condition for keeping it. The separate model leaves gush-level estimates unchanged by construction and was also the best city-level variant.
+- **Cost:** two models in the bundle (about twice the size) and twice the training time. Both reuse the hyper-parameters tuned for the gush model; tuning the city model separately is a possible next step.

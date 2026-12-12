@@ -190,15 +190,12 @@ def calibrate_intervals(
     with the gush hidden (city-level), and stratified by city.
     """
     encoder = GushEncoder().fit(fit_part)
-    model = lgb.LGBMRegressor(**params).fit(
-        build_matrix(fit_part, encoder), np.log(fit_part["price"])
-    )
-    residuals, cities, modes = [], [], []
-    for mode, frame in (("gush", cal_part), ("city", cal_part.assign(gush=-1))):
-        pred = model.predict(build_matrix(frame, encoder))
-        residuals.append(np.log(frame["price"].to_numpy()) - pred)
-        cities.append(frame["city"].astype(str).to_numpy())
-        modes.append(np.full(len(frame), mode))
+    p_gush, p_city, seen = predict_modes(fit_models(fit_part, encoder, params), encoder, cal_part)
+    log_price = np.log(cal_part["price"].to_numpy())
+    city = cal_part["city"].astype(str).to_numpy()
+    residuals = [log_price[seen] - np.log(p_gush[seen]), log_price - np.log(p_city)]
+    cities = [city[seen], city]
+    modes = [np.full(seen.sum(), "gush"), np.full(len(city), "city")]
     intervals = ConformalIntervals(coverage=settings.interval_coverage).fit(
         np.concatenate(residuals), np.concatenate(cities), np.concatenate(modes)
     )
@@ -234,9 +231,51 @@ def make_windows(df: pd.DataFrame, months: int) -> dict[str, pd.DataFrame]:
     }
 
 
-def fit_lgbm(frame: pd.DataFrame, encoder: GushEncoder, params: dict[str, Any]):
-    """Fit LightGBM on log price."""
-    return lgb.LGBMRegressor(**params).fit(build_matrix(frame, encoder), np.log(frame["price"]))
+def mask_gush(frame: pd.DataFrame, rate: float, seed: int) -> pd.DataFrame:
+    """Hide the gush on a random ``rate`` share of rows (they get the city-level encoding).
+
+    Training on some city-level rows teaches the model what an input without a gush
+    looks like, instead of treating it as an out-of-distribution "gush with 0 deals".
+    """
+    if rate <= 0:
+        return frame
+    hidden = np.random.default_rng(seed).random(len(frame)) < rate
+    return frame.assign(gush=np.where(hidden, -1, frame["gush"]))
+
+
+def fit_lgbm(
+    frame: pd.DataFrame,
+    encoder: GushEncoder,
+    params: dict[str, Any],
+    mask_rate: float = 0.0,
+):
+    """Fit LightGBM on log price, optionally with gush masking (see ``mask_gush``)."""
+    masked = mask_gush(frame, mask_rate, settings.seed)
+    return lgb.LGBMRegressor(**params).fit(build_matrix(masked, encoder), np.log(frame["price"]))
+
+
+def fit_models(frame: pd.DataFrame, encoder: GushEncoder, params: dict[str, Any]):
+    """Fit the gush-level model and the city-level model (every gush hidden).
+
+    Chosen over gush masking in one model, which made gush-level estimates worse
+    (DECISIONS.md, decision 19). Both use the same tuned hyper-parameters.
+    """
+    return fit_lgbm(frame, encoder, params), fit_lgbm(frame, encoder, params, mask_rate=1.0)
+
+
+def predict_modes(
+    models: tuple, encoder: GushEncoder, frame: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Prices with the gush and city-level, plus which rows have a gush seen in training.
+
+    Rows whose gush the encoder has never seen are priced by the city-level model in
+    both modes, exactly as the app does after ``resolve_gush`` drops an unknown gush.
+    """
+    gush_model, city_model = models
+    p_city = np.exp(city_model.predict(build_matrix(frame.assign(gush=-1), encoder)))
+    seen = frame["gush"].isin(encoder.gush_stats_.index).to_numpy()
+    p_gush = np.where(seen, np.exp(gush_model.predict(build_matrix(frame, encoder))), p_city)
+    return p_gush, p_city, seen
 
 
 def summarize(
@@ -266,22 +305,19 @@ def evaluate_frozen(
     never sees the test period; the deployed model is a separate refit.
     """
     encoder = GushEncoder().fit(train)
-    model = fit_lgbm(train, encoder, params)
-    x_train = build_matrix(train, encoder)
-    ridge = linear_baseline(x_train, np.log(train["price"]))
-    seen = test["gush"].isin(encoder.gush_stats_.index)
+    p_gush, p_city, seen = predict_modes(fit_models(train, encoder, params), encoder, test)
+    ridge = linear_baseline(build_matrix(train, encoder), np.log(train["price"]))
     city = test["city"].astype(str)
 
     out = test.copy()
     modes = {
-        "with_gush": (test, np.where(seen, "gush", "city")),
-        "city_level": (test.assign(gush=-1), np.full(len(test), "city")),
+        "with_gush": (test, p_gush, np.where(seen, "gush", "city")),
+        "city_level": (test.assign(gush=-1), p_city, np.full(len(test), "city")),
     }
     results: dict[str, Any] = {}
     by_city = []
-    for name, (frame, mode) in modes.items():
+    for name, (frame, pred, mode) in modes.items():
         x = build_matrix(frame, encoder)
-        pred = np.exp(model.predict(x))
         low, high = intervals.apply(pred, city, mode)
         suffix = "" if name == "with_gush" else "_city"
         out[f"pred{suffix}"], out[f"pred_low{suffix}"], out[f"pred_high{suffix}"] = pred, low, high
@@ -295,6 +331,7 @@ def evaluate_frozen(
             row = summarize(test["price"][m], pred[m], low[m], high[m])
             by_city.append({"mode": name, "city": c, **row})
     results["unseen_gush_share_pct"] = float(100 * (~seen).mean())
+    out["gush_seen"] = seen
     return {"results": results, "by_city": by_city}, out
 
 
@@ -376,9 +413,10 @@ def run(df: pd.DataFrame | None = None, n_trials: int | None = None) -> dict[str
 
     # 4. Deployed model: same settings, refit on every deal up to the latest one
     encoder = GushEncoder().fit(df)
-    model = fit_lgbm(df, encoder, params)
+    model, city_model = fit_models(df, encoder, params)
     bundle = {
         "model": model,
+        "city_model": city_model,
         "encoder": encoder,
         "categories": {c: list(add_basic_features(df)[c].cat.categories) for c in CATEGORICAL},
         "gush_by_city": gush_by_city(df),

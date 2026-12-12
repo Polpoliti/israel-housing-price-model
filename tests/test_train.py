@@ -49,3 +49,8 @@ def test_both_modes_are_reported_with_coverage(trained):
         assert {"median_ppsqm", "ridge"} <= set(evaluation["results"][mode])
     modes = {row["mode"] for row in evaluation["by_city"]}
     assert modes == {"with_gush", "city_level"}
+
+
+def test_bundle_has_a_separate_city_level_model(trained):
+    _, _, bundle, _ = trained
+    assert bundle["city_model"] is not bundle["model"]
