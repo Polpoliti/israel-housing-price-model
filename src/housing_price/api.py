@@ -15,6 +15,10 @@ from housing_price.predict import load_bundle, predict_one
 
 logger = logging.getLogger(__name__)
 
+# A fixed bound keeps the published schema stable; new buildings sold at completion can
+# carry the current or next year.
+MAX_YEAR_BUILT = 2030
+
 CityName = Literal[tuple(CITIES.values())]  # type: ignore[valid-type]
 
 
@@ -25,9 +29,13 @@ class ApartmentIn(BaseModel):
     property_type: Literal["apartment", "garden", "rooftop"] = "apartment"
     area_sqm: float = Field(ge=20, le=400, examples=[85])
     rooms: float = Field(ge=1, le=8, multiple_of=0.5, examples=[3.5])
-    year_built: int | None = Field(default=None, ge=1900, le=date.today().year, examples=[1995])
+    year_built: int | None = Field(default=None, ge=1900, le=MAX_YEAR_BUILT, examples=[1995])
     gush: int | None = Field(
-        default=None, gt=0, description="Cadastral block; improves accuracy when known."
+        default=None,
+        gt=0,
+        description="Cadastral block (gush). Used when it has past deals in the city; "
+        "otherwise the city-level model answers and `notes` explains why.",
+        examples=[6970],
     )
     deal_date: date | None = Field(
         default=None, description="Defaults to the latest date the model was trained on."
@@ -41,7 +49,7 @@ class ApartmentIn(BaseModel):
 
 
 class PredictionOut(BaseModel):
-    """Estimate, an empirical 80% range, and per-feature effects in percent."""
+    """Estimate, a split-conformal 80% range, and per-feature effects in percent."""
 
     price: float
     price_low: float
@@ -61,7 +69,13 @@ class PredictionOut(BaseModel):
 app = FastAPI(
     title="Israeli Apartment Price Estimator",
     version=__version__,
-    description="LightGBM model trained on Israel Tax Authority deal records.",
+    description=(
+        "Price estimates for apartments in Israel's 10 largest cities, from LightGBM models "
+        "trained on Israel Tax Authority deal records. Every estimate comes with a calibrated "
+        "80% range and SHAP effects per factor. Evaluation, limitations and code: "
+        "https://github.com/Polpoliti/israel-housing-price-model"
+    ),
+    license_info={"name": "MIT"},
 )
 
 

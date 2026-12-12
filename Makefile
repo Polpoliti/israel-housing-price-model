@@ -22,6 +22,9 @@ evaluate:  ## Rebuild the evaluation details (deciles, worst misses) from the fr
 backtest:  ## Rolling-origin backtest over the last 5 six-month windows
 	uv run python -m housing_price.backtest
 
+api-docs:  ## Regenerate the published API reference (docs/api)
+	uv run python scripts/export_openapi.py
+
 eda:  ## Build and execute the EDA notebook
 	uv run python notebooks/build_eda.py
 	uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb

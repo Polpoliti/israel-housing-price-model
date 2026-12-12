@@ -1,0 +1,309 @@
+{
+  "components": {
+    "schemas": {
+      "ApartmentIn": {
+        "description": "Description of the apartment to price.",
+        "properties": {
+          "area_sqm": {
+            "examples": [
+              85
+            ],
+            "maximum": 400.0,
+            "minimum": 20.0,
+            "title": "Area Sqm",
+            "type": "number"
+          },
+          "city": {
+            "enum": [
+              "Tel Aviv-Yafo",
+              "Jerusalem",
+              "Haifa",
+              "Rishon LeZion",
+              "Petah Tikva",
+              "Ashdod",
+              "Netanya",
+              "Beer Sheva",
+              "Holon",
+              "Ramat Gan"
+            ],
+            "examples": [
+              "Tel Aviv-Yafo"
+            ],
+            "title": "City",
+            "type": "string"
+          },
+          "deal_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defaults to the latest date the model was trained on.",
+            "title": "Deal Date"
+          },
+          "gush": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cadastral block (gush). Used when it has past deals in the city; otherwise the city-level model answers and `notes` explains why.",
+            "examples": [
+              6970
+            ],
+            "title": "Gush"
+          },
+          "property_type": {
+            "default": "apartment",
+            "enum": [
+              "apartment",
+              "garden",
+              "rooftop"
+            ],
+            "title": "Property Type",
+            "type": "string"
+          },
+          "rooms": {
+            "examples": [
+              3.5
+            ],
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "multipleOf": 0.5,
+            "title": "Rooms",
+            "type": "number"
+          },
+          "year_built": {
+            "anyOf": [
+              {
+                "maximum": 2030.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              1995
+            ],
+            "title": "Year Built"
+          }
+        },
+        "required": [
+          "city",
+          "area_sqm",
+          "rooms"
+        ],
+        "title": "ApartmentIn",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "PredictionOut": {
+        "description": "Estimate, a split-conformal 80% range, and per-feature effects in percent.",
+        "properties": {
+          "base_price": {
+            "title": "Base Price",
+            "type": "number"
+          },
+          "contributions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Contributions",
+            "type": "object"
+          },
+          "gush_status": {
+            "description": "Whether the gush was used, or why it was ignored.",
+            "enum": [
+              "not_provided",
+              "used",
+              "unknown",
+              "other_city"
+            ],
+            "title": "Gush Status",
+            "type": "string"
+          },
+          "location_level": {
+            "description": "'gush' when the estimate used the gush, otherwise 'city'.",
+            "enum": [
+              "gush",
+              "city"
+            ],
+            "title": "Location Level",
+            "type": "string"
+          },
+          "notes": {
+            "description": "Warnings about the input.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "price_high": {
+            "title": "Price High",
+            "type": "number"
+          },
+          "price_low": {
+            "title": "Price Low",
+            "type": "number"
+          },
+          "trained_until": {
+            "title": "Trained Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "price_low",
+          "price_high",
+          "base_price",
+          "contributions",
+          "trained_until",
+          "gush_status",
+          "location_level"
+        ],
+        "title": "PredictionOut",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Price estimates for apartments in Israel's 10 largest cities, from LightGBM models trained on Israel Tax Authority deal records. Every estimate comes with a calibrated 80% range and SHAP effects per factor. Evaluation, limitations and code: https://github.com/Polpoliti/israel-housing-price-model",
+    "license": {
+      "name": "MIT"
+    },
+    "title": "Israeli Apartment Price Estimator",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "description": "Liveness check that also confirms the model can be loaded.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/predict": {
+      "post": {
+        "description": "Estimate the sale price of one apartment.",
+        "operationId": "predict_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApartmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Predict"
+      }
+    }
+  }
+}

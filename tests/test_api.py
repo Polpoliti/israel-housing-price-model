@@ -146,3 +146,15 @@ def test_city_level_inputs_use_the_city_model(client):
     for col in CATEGORICAL:
         x[col] = pd.Categorical(x[col].astype(str), categories=bundle["categories"][col])
     assert body["price"] == pytest.approx(float(np.exp(bundle["city_model"].predict(x)[0])))
+
+
+def test_published_openapi_schema_is_current():
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("export", root / "scripts" / "export_openapi.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    committed = (root / "docs" / "api" / "openapi.json").read_text()
+    assert committed == module.schema_text(), "run: uv run python scripts/export_openapi.py"
