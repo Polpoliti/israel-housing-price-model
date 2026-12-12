@@ -278,8 +278,9 @@ with form_col, st.container(border=True):
     st.markdown(
         f"""
 <div class="note" style="font-size:0.84rem; padding-bottom:0.6rem">
-<b>1. Data.</b> {total_deals:,} official sales of existing
-apartments since 2019, cleaned of partial shares, bulk deals and pre-sales.<br><br>
+<b>1. Data.</b> {total_deals:,} official whole-apartment
+sales since 2019, including new buildings sold at completion; partial shares, bulk deals and
+pre-sales are excluded.<br><br>
 <b>2. Model.</b> LightGBM, tuned with Optuna and tested on the most recent 6 months it never
 saw, so the error reflects how it prices <i>future</i> deals.<br><br>
 <b>3. Explanation.</b> SHAP splits every estimate into the contribution of each factor.
@@ -551,7 +552,8 @@ deals the range held {gush_m["interval_coverage"]:.0f}% of prices with the gush 
 {city_m["interval_coverage"]:.0f}% at city level.
 
 **Data.** Whole-apartment sales in Israel's 10 largest cities since 2019, from the Israel Tax
-Authority register. Partial shares, bulk deals and pre-sales are excluded.
+Authority register, including new buildings sold at completion. Partial shares, bulk deals and
+pre-sales are excluded. Years of construction before 1990 are mostly recorded by decade.
 
 **Limitations.** The register has no address, floor or condition, so two apartments in the
 same block can differ more than the model knows. Accuracy with the gush is best in

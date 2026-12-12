@@ -120,3 +120,21 @@ A model only earns its complexity if it clearly beats both.
   - A GitHub Release asset or the Hugging Face Hub. Both add a download step, plus a token while the repo is private.
   - Training inside the deployment. That needs the 230 MB raw download and about 30 minutes of compute at every start.
 - **Why:** the demo deploys straight from the repo on Streamlit Community Cloud, and anyone who clones the repo can run `make run` without training first. Raw and processed data stay out of git and are rebuilt with `make data`.
+
+## 17. Data check: `year_built` in the register
+
+Triggered by an external review: the comparable deals for a Tel Aviv resale had a median year built of 2018.
+
+- **Missing:** 0.9% of clean deals (Tel Aviv 3.6%, Netanya 1.9%, Jerusalem 1.8%, the rest under 0.5%). Values of 0, or more than 5 years after the deal, are set to NaN in cleaning. They are **not imputed**: LightGBM routes NaN natively, and only the Ridge baseline fills them with the median.
+- **Why recent years are so common:** 20.8% of deals are in buildings completed in the deal year or the year before (24.9% within 2 years). These are mostly first sales of new apartments at or after completion. They are legitimate market prices, and the register has no flag that separates them from resales. Pre-sales (completion after the deal year) are already excluded (decision 14).
+- **Old buildings are recorded by decade:** 88% of years before 1990 end in 0 (10% would be expected), so for old buildings `year_built` is only accurate to about ±5 years.
+- **Decided:** no change to the data. The model already uses building age. The bug was in the comparables card, which ignored age and so compared a 1995 building mostly with new buildings; it now matches ±15 years of construction (`comps.py`). The UI says "whole-apartment sales, including new buildings sold at completion" instead of "existing apartments".
+
+## 18. Limitation: the date trend cannot be extrapolated
+
+- **The problem:** LightGBM is piecewise constant in `months_since_2019`, so every date after the last training month gets the same market-timing effect as that month. The live model prices every apartment at the market level of its last training month (`trained_until`), whatever date is requested. This was fine on the frozen test (median bias -0.3% over 6 months of a flat market), but it would drift in a rising or falling market.
+- **Proposed, not built yet:** split the price into a market level and a relative price:
+  1. A monthly price index per city (e.g. a repeat-sales or a median-hedonic index, like the trend-adjusted baseline's `city_price_index`).
+  2. The model predicts `log(price) - log(index[city, month])`, so it learns location, size and age effects that are stable over time, with no date feature.
+  3. The index is nowcast separately for months after the data (last value, or a simple trend or ARIMA model with its own backtest), and the estimate is `exp(relative) x index_nowcast`.
+  This makes the time assumption explicit and testable, and a refresh only needs a new index value, not a full retrain. It needs a rolling-origin backtest to show it beats the current model on future windows.
