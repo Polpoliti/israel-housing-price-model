@@ -108,7 +108,8 @@ st.markdown(
     f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&display=swap');
-html, body, [class*="css"], .stMarkdown, button, input, textarea {{ font-family: {FONT}; }}
+html, body, .stApp div, .stApp p, .stApp label, .stApp li, .stApp a, .stApp h1, .stApp h2,
+.stApp h3, .stApp h4, .stApp button, .stApp input, .stApp textarea {{ font-family: {FONT}; }}
 #MainMenu, footer, header[data-testid="stHeader"] {{ visibility: hidden; height: 0; }}
 .stApp {{ background: {PAGE}; }}
 .block-container {{ padding-top: 1.4rem; padding-bottom: 2rem; max-width: 1200px; }}
