@@ -18,7 +18,8 @@ Buyers and sellers in Israel usually price an apartment from a handful of nearby
 
 ## Key Results
 
-All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-12-31_2026-06-30.json`](models/evaluation/test_2025-12-31_2026-06-30.json)): models trained only on the 169,835 deals up to Dec 2025, scored on the **next 6 months (Jan to Jun 2026, 7,263 deals)**, which they never saw. Each test deal is scored twice: **with its gush** (cadastral block), and **city-level**, with the gush hidden, as when a user leaves it empty. The live model was then retrained on all deals through 30 Jun 2026 and is not re-scored, because it has seen the test months ([DECISIONS #13](DECISIONS.md#13-frozen-evaluation-then-a-refit-for-serving)).
+<!-- metrics:readme-results:start -->
+All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-12-31_2026-06-30.json`](models/evaluation/test_2025-12-31_2026-06-30.json)): models trained only on the 169,835 deals up to Dec 2025, scored on the **next 6 months (2025-12-31 to 2026-06-30, 7,263 deals)**, which they never saw. Each test deal is scored twice: **with its gush** (cadastral block), and **city-level**, with the gush hidden, as when a user leaves it empty. The live model was then retrained on all deals through 30 Jun 2026 and is not re-scored, because it has seen the test months ([DECISIONS #13](DECISIONS.md#13-frozen-evaluation-then-a-refit-for-serving)).
 
 | Model | MAPE, with gush | Median error, with gush | Within 10%, with gush | MAPE, city-level | Median error, city-level |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -27,20 +28,21 @@ All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-1
 | **LightGBM (Optuna-tuned)** | **11.8%** | **7.3%** | **61.5%** | **16.0%** | **10.4%** |
 
 - With the gush, the typical estimate is within **7.3%** of the real price, and LightGBM cuts MAPE by 4.9 points against the strongest baseline. Without the gush it is within **10.4%**, using a separate city-level model ([DECISIONS #19](DECISIONS.md#19-city-level-estimates-a-separate-model-not-gush-masking)).
-- **80% price range:** split-conformal, calibrated per city and mode on the 6 months before the test window. On the test deals it held **82.2%** of prices in both modes (75.6% to 88.1% by city with the gush), with a median width of 38% of the estimate with the gush and 47% city-level ([DECISIONS #10](DECISIONS.md#10-price-range-split-conformal-per-city-and-per-mode)).
-- **Bias:** median signed error -0.15% with the gush, +0.20% city-level. Errors by true-price decile run from +3.7% (cheapest) to -5.8% (most expensive), which is regression to the mean; by predicted-price decile they stay within ±1.8%.
+- **80% price range:** split-conformal, calibrated per city and mode on the 6 months before the test window. On the test deals it held **82.2%** of prices with the gush and **82.2%** city-level (75.6% to 88.1% by city with the gush), with a median width of 38% of the estimate with the gush and 47% city-level ([DECISIONS #10](DECISIONS.md#10-price-range-split-conformal-per-city-and-per-mode)).
+- **Bias:** median signed error −0.15% with the gush, +0.20% city-level. Errors by true-price decile run from +3.7% (cheapest) to −5.8% (most expensive), which is regression to the mean; by predicted-price decile they stay within ±1.8%.
+
+**Where the model is strong and where it is weak** (MAPE with the gush): strongest in Petah Tikva (7.9%), Holon (8.2%), Rishon LeZion (8.3%); weakest in Jerusalem (15.6%), Haifa (13.4%), Tel Aviv-Yafo (13.0%). Without the gush the weakest city is Tel Aviv-Yafo (17.7% median error), where location inside the city matters most.
+<!-- metrics:readme-results:end -->
 
 <p>
   <img src="reports/figures/mape_by_city.png" width="49%" alt="MAPE by city">
   <img src="reports/figures/predicted_vs_actual.png" width="40%" alt="Predicted vs actual">
 </p>
 
-**Where the model is strong and where it is weak** (with the gush):
+**Stable over time.** A rolling-origin backtest retrains on all deals before each half-year and scores that half-year ([`backtest.json`](models/evaluation/backtest.json), `make backtest`).
 
-- **Strong:** cities with uniform housing stock: Petah Tikva (7.9% MAPE), Holon (8.2%) and Rishon LeZion (8.3%).
-- **Weak:** Jerusalem (15.6%), Haifa (13.4%) and Tel Aviv-Yafo (13.0%), whose blocks mix very different buildings. Without the gush, Tel Aviv-Yafo is the weakest city by far (17.7% median error), because location inside the city matters most there.
-
-**Stable over time.** A rolling-origin backtest retrains on all deals before each half-year and scores that half-year ([`backtest.json`](models/evaluation/backtest.json), `make backtest`). The median error with the gush stays between 7.3% and 8.6%, always well below the baseline:
+<!-- metrics:backtest:start -->
+The median error with the gush stays between 7.3% and 8.6%, always well below the baseline:
 
 | Test half-year | Deals | LightGBM, with gush | LightGBM, city-level | Block-median baseline |
 | --- | ---: | ---: | ---: | ---: |
@@ -50,9 +52,10 @@ All numbers come from one **frozen evaluation** ([`models/evaluation/test_2025-1
 | H2 2025 | 9,058 | 8.6% | 11.4% | 13.1% |
 | H1 2026 | 7,263 | 7.3% | 10.4% | 11.7% |
 
-The values are median errors. Hyper-parameters were tuned on H1 2025, so the earlier rows are not fully out-of-sample.
+The values are median errors. Hyper-parameters were tuned on H1 2025, so earlier rows are not fully out-of-sample.
+<!-- metrics:backtest:end -->
 
-**Largest misses.** Most of the worst errors are deals priced far below their block. Six of the 15 largest come from one Jerusalem block (gush 30343) on one day, sold at 12% to 29% of the block's median price per m², while the other 52 deals in that block that day have a median error of 3.7%. The 21 test deals (0.29%) under 40% of their block median are likely non-market sales; they stay in the test set, add 1.2 points to MAPE (10.6% without them) and leave the median error unchanged. The app's *Model evaluation* tab lists the 15 largest misses with rule-based likely causes, error by price decile, bias and coverage by city.
+**Largest misses.** Most of the worst errors are deals priced far below their block. In the Jan to Jun 2026 test window, six of the 15 largest come from one Jerusalem block (gush 30343) on one day, sold at 12% to 29% of the block's median price per m², while the other 52 deals in that block that day have a median error of 3.7%. <!-- metrics:readme-misses:start -->The 21 test deals (0.29%) under 40% of their block median are likely non-market sales; they stay in the test set, add 1.2 points to MAPE (10.6% without them) and leave the median error at 7.3%.<!-- metrics:readme-misses:end --> The app's *Model evaluation* tab lists the 15 largest misses with rule-based likely causes, error by price decile, bias and coverage by city.
 
 **What drives the price** (SHAP values of the live model on recent deals): location dominates, followed by the market trend, area and rooms.
 
@@ -61,7 +64,7 @@ The values are median errors. Hyper-parameters were tuned on H1 2025, so the ear
 ## Approach
 
 1. **Data:** 1.28M raw records for 10 cities, downloaded from the open mirror of the Tax Authority register at [over.org.il](https://www.over.org.il/projects/deals). Each city is one request, sent 5 seconds apart and cached on disk. nadlan.gov.il was not scraped: its deals API is protected by reCAPTCHA (see [DECISIONS.md](DECISIONS.md#1-data-source-overorgil-mirror-of-the-tax-authority-register)).
-2. **Cleaning:** [pandera](https://pandera.readthedocs.io/) schemas validate the raw file and the clean table. Every rule logs how many rows it drops. The rules keep whole-unit sales of existing apartments and drop partial shares, bulk deals, pre-sales and months still affected by reporting lag. 177,098 deals remain.
+2. **Cleaning:** [pandera](https://pandera.readthedocs.io/) schemas validate the raw file and the clean table. Every rule logs how many rows it drops. The rules keep whole-unit sales of existing apartments and drop partial shares, bulk deals, pre-sales and months still affected by reporting lag. <!-- metrics:deal-count:start -->177,098<!-- metrics:deal-count:end --> deals remain.
 3. **Features:** area, rooms, m² per room, year built, building age, property type, city, a market-trend index, and the **gush** (cadastral block). The data has no street address, so the gush is the location unit. It is target-encoded with smoothing toward the city mean, and the encoder is fit on training rows only.
 4. **Time-based windows:** Optuna tunes 40 trials on Jan to Jun 2025, conformal intervals are calibrated on Jul to Dec 2025, and the frozen test is Jan to Jun 2026. A random split would put deals from the same building and month on both sides, which makes accuracy look better than it would be on new deals.
 5. **Target:** log(price) with an L1 objective, so errors are relative and robust to outliers.
@@ -168,12 +171,12 @@ The response holds the estimate, the 80% range, SHAP effects per feature, `locat
 
 ## Limitations & Next Steps
 
-- **Location is coarse.** The register has no address, only the gush, and users rarely know their gush (it can be looked up on [govmap.gov.il](https://www.govmap.gov.il)). Without one, the estimate is city-level and its median error is about 40% higher (10.4% vs 7.3%). Next: map addresses or neighbourhoods to gushim.
+- **Location is coarse.** The register has no address, only the gush, and users rarely know their gush (it can be looked up on [govmap.gov.il](https://www.govmap.gov.il)). Without one, the estimate is city-level and <!-- metrics:readme-gap:start -->its median error is 10.4% instead of 7.3%<!-- metrics:readme-gap:end -->. Next: map addresses or neighbourhoods to gushim.
 - **No floor, condition, parking or elevator.** These fields are missing from the source, and they explain much of the remaining error.
 - **Pre-sales are out of scope** (see above). A separate model would need a source that flags subsidised deals.
-- **The market level is frozen at the last training month** (Jun 2026). Tree models cannot extrapolate the date trend, so a later date gets the same market effect. A design that predicts price relative to a separately nowcast city index is proposed in [DECISIONS #18](DECISIONS.md#18-limitation-the-date-trend-cannot-be-extrapolated).
+- **The market level is frozen at the last training month** (<!-- metrics:trained-through:start -->Jun 2026<!-- metrics:trained-through:end -->). Tree models cannot extrapolate the date trend, so a later date gets the same market effect. A design that predicts price relative to a separately nowcast city index is proposed in [DECISIONS #18](DECISIONS.md#18-limitation-the-date-trend-cannot-be-extrapolated).
 - **The register lags.** Deals arrive weeks to months after signing, and incomplete months are dropped, so the newest data is always a few months old.
-- **Cheap apartments are the hardest.** In the lowest price decile the estimates lean high (median +3.7%) and the 80% range covers 74% instead of 80%. Per-decile calibration is a possible next step.
+- **Cheap apartments are the hardest.** <!-- metrics:readme-cheap:start -->In the lowest price decile the median bias is +3.7% and the 80% range covers 74% instead of 80%.<!-- metrics:readme-cheap:end --> Per-decile calibration is a possible next step.
 - **Geo features not added yet.** Gush coordinates (distance to rail stations or the sea) need the official gush map layer, which could not be downloaded from this build environment.
 
 ## Author

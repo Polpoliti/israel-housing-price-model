@@ -79,6 +79,6 @@ jobs:
         run: |
           git config user.name "Ariel Politi"
           git config user.email "polpoliti@users.noreply.github.com"
-          git add models/model.joblib models/reference_deals.parquet models/evaluation reports/figures
+          git add models/model.joblib models/reference_deals.parquet models/evaluation reports/figures README.md MODEL_CARD.md
           git commit -m "chore(model): monthly refresh, evaluation ${{ steps.after.outputs.file }}"
           git push

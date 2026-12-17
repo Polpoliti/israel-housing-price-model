@@ -1,4 +1,4 @@
-.PHONY: help setup data train evaluate backtest api-docs eda report test lint format run api app mlflow docker clean
+.PHONY: help setup data train evaluate backtest docs api-docs eda report test lint format run api app mlflow docker clean
 
 help:  ## Show available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -15,12 +15,16 @@ train:  ## Tune, calibrate, run the frozen evaluation, refit; save model and fig
 	uv run python -m housing_price.train
 	uv run python -m housing_price.eval_report
 	uv run python -m housing_price.report
+	uv run python -m housing_price.docs_metrics
 
 evaluate:  ## Rebuild the evaluation details (deciles, worst misses) from the frozen run
 	uv run python -m housing_price.eval_report
 
 backtest:  ## Rolling-origin backtest over the last 5 six-month windows
 	uv run python -m housing_price.backtest
+
+docs:  ## Write the metrics in README.md and MODEL_CARD.md from models/evaluation
+	uv run python -m housing_price.docs_metrics
 
 api-docs:  ## Regenerate the published API reference (docs/api)
 	uv run python scripts/export_openapi.py
