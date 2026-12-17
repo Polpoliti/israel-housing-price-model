@@ -131,6 +131,7 @@ A model only earns its complexity if it clearly beats both.
   - A GitHub Release asset or the Hugging Face Hub. Both add a download step, plus a token while the repo is private.
   - Training inside the deployment. That needs the 230 MB raw download and about 30 minutes of compute at every start.
 - **Why:** the demo deploys straight from the repo on Streamlit Community Cloud, and anyone who clones the repo can run `make run` without training first. Raw and processed data stay out of git and are rebuilt with `make data`.
+- **Update (monthly refresh):** committing a new 31 MB bundle every month would add about 370 MB of history a year. Since the repo is public, a release asset needs no token, so the refresh now publishes each new bundle as a GitHub release asset and commits only `models/model_pointer.json` (URL and SHA-256). The app downloads the asset once into `models/cache/`; if the download fails or the checksum does not match, it falls back to the committed bundle, so a fresh clone still runs offline (`model_store.py`). A local `make train` removes the pointer, because the bundle it just wrote is the current one.
 
 ## 17. Data check: `year_built` in the register
 

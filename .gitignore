@@ -21,6 +21,7 @@ models/*
 !models/.gitkeep
 !models/model.joblib
 !models/reference_deals.parquet
+!models/model_pointer.json
 !models/evaluation/
 models/evaluation/*
 !models/evaluation/*.json

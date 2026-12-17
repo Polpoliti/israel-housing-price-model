@@ -49,6 +49,7 @@ from housing_price.features import (
     time_split,
 )
 from housing_price.intervals import ConformalIntervals
+from housing_price.model_store import POINTER_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -436,6 +437,8 @@ def _save(bundle: dict, evaluation: dict, test_pred: pd.DataFrame, df: pd.DataFr
     with (eval_dir / bundle["evaluation_file"]).open("w") as fh:
         json.dump(evaluation, fh, indent=2)
     joblib.dump(bundle, settings.models_dir / BUNDLE_NAME, compress=3)
+    # The new local bundle is now the deployed one: drop any pointer to an older release.
+    (settings.models_dir / POINTER_NAME).unlink(missing_ok=True)
     test_pred.to_parquet(settings.models_dir / "test_predictions.parquet", index=False)
     # Comparable deals for the UI: recent deals only, small enough to ship.
     reference = df[df["deal_date"] >= pd.Timestamp("2023-01-01")]

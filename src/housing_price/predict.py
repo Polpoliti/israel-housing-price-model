@@ -17,8 +17,9 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from housing_price.config import BUNDLE_NAME, settings
+from housing_price.config import settings
 from housing_price.features import CATEGORICAL, FEATURES, build_matrix
+from housing_price.model_store import resolve_bundle_path
 
 FEATURE_LABELS = {
     "city": "City",
@@ -75,8 +76,8 @@ def resolve_gush(city: str, gush: int | None, bundle: dict) -> tuple[int | None,
 
 @lru_cache(maxsize=1)
 def load_bundle(path: Path | None = None) -> dict:
-    """Load (once) the model bundle written by ``train``."""
-    path = path or settings.models_dir / BUNDLE_NAME
+    """Load (once) the deployed bundle: the committed one, or the release a pointer names."""
+    path = path or resolve_bundle_path(settings.models_dir)
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing, run `make train` first")
     return joblib.load(path)

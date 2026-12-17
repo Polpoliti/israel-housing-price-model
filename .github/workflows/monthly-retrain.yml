@@ -1,9 +1,11 @@
 name: Monthly data refresh
 
 # Re-downloads the deals register, retrains, re-runs the frozen evaluation, and
-# deploys the new model only if the metric gate passes. Streamlit Community Cloud
-# redeploys the app on every push to main, so "deploy" here means "commit the new
-# model files". A failed gate leaves the deployed model untouched and fails the run.
+# deploys the new model only if the metric gate passes. "Deploy" means: publish the
+# bundle as a GitHub release asset, commit a small pointer to it plus the new
+# evaluation and docs; Streamlit Community Cloud redeploys on the push and the app
+# downloads the asset (see housing_price/model_store.py). A failed gate leaves the
+# deployed model untouched and fails the run.
 on:
   schedule:
     - cron: "17 3 2 * *"  # 03:17 UTC on the 2nd of every month
@@ -33,7 +35,7 @@ jobs:
       - name: Remember the deployed evaluation
         id: before
         run: |
-          file=$(uv run python -c "import joblib; print(joblib.load('models/model.joblib')['evaluation_file'])")
+          file=$(uv run python -c "from housing_price.predict import load_bundle; print(load_bundle()['evaluation_file'])")
           cp "models/evaluation/$file" /tmp/previous_evaluation.json
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
@@ -48,7 +50,7 @@ jobs:
       - name: Check for new data
         id: after
         run: |
-          file=$(uv run python -c "import joblib; print(joblib.load('models/model.joblib')['evaluation_file'])")
+          file=$(uv run python -c "from housing_price.predict import load_bundle; print(load_bundle()['evaluation_file'])")
           echo "file=$file" >> "$GITHUB_OUTPUT"
           if [ "$file" = "${{ steps.before.outputs.file }}" ]; then
             echo "new=false" >> "$GITHUB_OUTPUT"
@@ -72,13 +74,23 @@ jobs:
             models/evaluation/
             reports/figures/
 
-      - name: Deploy (commit the new model)
+      - name: Deploy (publish the model as a release, commit the pointer)
         if: >-
           steps.after.outputs.new == 'true' &&
           (github.event_name == 'schedule' || inputs.dry_run == false)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          version="${{ steps.after.outputs.file }}"
+          version="${version%.json}"
+          gh release create "model-$version" models/model.joblib \
+            --title "Model $version" \
+            --notes "Monthly refresh. Frozen evaluation: models/evaluation/$version.json"
+          uv run python -m housing_price.model_store "$version" "${{ github.repository }}"
+          git checkout -- models/model.joblib  # the committed offline fallback stays as it is
           git config user.name "Ariel Politi"
           git config user.email "polpoliti@users.noreply.github.com"
-          git add models/model.joblib models/reference_deals.parquet models/evaluation reports/figures README.md MODEL_CARD.md
-          git commit -m "chore(model): monthly refresh, evaluation ${{ steps.after.outputs.file }}"
+          git add models/model_pointer.json models/reference_deals.parquet models/evaluation \
+            reports/figures README.md MODEL_CARD.md
+          git commit -m "chore(model): monthly refresh, evaluation $version"
           git push

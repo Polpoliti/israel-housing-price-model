@@ -6,6 +6,7 @@ import pytest
 
 from housing_price import train as train_module
 from housing_price.config import BUNDLE_NAME, settings
+from housing_price.model_store import POINTER_NAME
 
 
 @pytest.fixture
@@ -14,6 +15,7 @@ def trained(clean_deals, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "models_dir", tmp_path)
     monkeypatch.setattr(settings, "mlflow_uri", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(settings, "test_months", 4)
+    (tmp_path / POINTER_NAME).write_text("{}")  # a pointer from an earlier refresh
     evaluation = train_module.run(df=clean_deals, n_trials=2)
     bundle = joblib.load(tmp_path / BUNDLE_NAME)
     return clean_deals, evaluation, bundle, tmp_path
@@ -54,3 +56,8 @@ def test_both_modes_are_reported_with_coverage(trained):
 def test_bundle_has_a_separate_city_level_model(trained):
     _, _, bundle, _ = trained
     assert bundle["city_model"] is not bundle["model"]
+
+
+def test_a_new_bundle_replaces_an_older_release_pointer(trained):
+    *_, models_dir = trained
+    assert not (models_dir / POINTER_NAME).exists()
