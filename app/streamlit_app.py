@@ -255,22 +255,29 @@ def reference_deals() -> pd.DataFrame:
     return deals
 
 
+def model_key() -> str:
+    """Identify the bundle in use; the cached data below is keyed on it, so it is
+    recomputed when a retried release download replaces the fallback model."""
+    bundle = load_bundle()
+    return f"{bundle['evaluation_file']}|{bundle['trained_until']}"
+
+
 @st.cache_data
-def evaluation() -> dict:
+def evaluation(key: str) -> dict:
     """Frozen test-set evaluation (model trained before the test window, see train.py)."""
     return load_evaluation()
 
 
 @st.cache_data
-def deployed_until() -> str:
+def deployed_until(key: str) -> str:
     """Date of the latest deal the deployed model was trained on."""
     return load_bundle()["trained_until"]
 
 
 @st.cache_data
-def evaluation_details() -> dict | None:
+def evaluation_details(key: str) -> dict | None:
     """Deciles, worst misses and outlier sensitivity of the frozen evaluation."""
-    path = settings.models_dir / "evaluation" / f"{evaluation()['version']}_details.json"
+    path = settings.models_dir / "evaluation" / f"{evaluation(key)['version']}_details.json"
     return json.loads(path.read_text()) if path.exists() else None
 
 
@@ -282,7 +289,7 @@ def backtest_results() -> dict | None:
 
 
 @st.cache_data
-def gush_options(city: str, lang: str) -> dict[int, str]:
+def gush_options(city: str, lang: str, key: str) -> dict[int, str]:
     """Blocks the live model knows in ``city``, busiest first, labelled with recent prices."""
     known = load_bundle()["gush_by_city"].get(city, set())
     recent = reference_deals()
@@ -299,7 +306,8 @@ def gush_options(city: str, lang: str) -> dict[int, str]:
 
 def city_eval(mode: str, city: str) -> dict:
     """Held-out metrics for one city and mode ('with_gush' or 'city_level')."""
-    rows = [r for r in evaluation()["by_city"] if r["mode"] == mode and r["city"] == city]
+    by_city = evaluation(model_key())["by_city"]
+    rows = [r for r in by_city if r["mode"] == mode and r["city"] == city]
     return rows[0]
 
 
@@ -374,13 +382,13 @@ def note(text: str) -> None:
 
 # --- Hero ---------------------------------------------------------------------------
 
-ev = evaluation()
+ev = evaluation(model_key())
 win = ev["windows"]
 gush_m = ev["results"]["with_gush"]["lightgbm"]
 city_m = ev["results"]["city_level"]["lightgbm"]
 total_deals = win["train"]["rows"] + win["test"]["rows"]
 test_n = win["test"]["rows"]
-live_until = pd.Timestamp(deployed_until())
+live_until = pd.Timestamp(deployed_until(model_key()))
 eval_until = pd.Timestamp(win["train"]["end"])
 hero_foot = tr(
     "hero_foot",
@@ -434,7 +442,7 @@ with form_col, st.container(border=True):
     year_built = st.number_input(
         tr("year_built"), min_value=1900, max_value=date.today().year, value=1995, step=1
     )
-    options = gush_options(city, lang)
+    options = gush_options(city, lang, model_key())
     gush = st.selectbox(
         tr("gush"),
         list(options),
@@ -707,7 +715,7 @@ with tab_market, st.container(border=True):
 with tab_eval:
     if lang == "he":
         st.caption(tr("english_only"))
-    details, backtest = evaluation_details(), backtest_results()
+    details, backtest = evaluation_details(model_key()), backtest_results()
     note(
         f"All figures: frozen evaluation on {test_n:,} deals from {win['test']['start']} to "
         f"{win['test']['end']}, scored by models trained only on earlier deals. Blue: with the "

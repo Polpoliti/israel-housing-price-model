@@ -8,18 +8,20 @@ predicts log price, so a contribution ``c`` multiplies the price by ``exp(c)``.
 from __future__ import annotations
 
 import json
+import math
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date
-from functools import lru_cache
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 
-from housing_price.config import settings
+from housing_price.config import BUNDLE_NAME, settings
 from housing_price.features import CATEGORICAL, FEATURES, build_matrix
-from housing_price.model_store import resolve_bundle_path
+from housing_price.model_store import read_pointer, resolve_bundle_path
 
 FEATURE_LABELS = {
     "city": "City",
@@ -74,13 +76,38 @@ def resolve_gush(city: str, gush: int | None, bundle: dict) -> tuple[int | None,
     return None, "unknown", note
 
 
-@lru_cache(maxsize=1)
+# When the release model could not be fetched, the committed model is served and the
+# download is retried after this many seconds, instead of for the life of the process.
+FALLBACK_RETRY_SECONDS = 600
+_bundles: dict[Path | None, tuple[dict, float]] = {}
+_bundles_lock = threading.Lock()
+
+
 def load_bundle(path: Path | None = None) -> dict:
-    """Load (once) the deployed bundle: the committed one, or the release a pointer names."""
-    path = path or resolve_bundle_path(settings.models_dir)
-    if not path.exists():
-        raise FileNotFoundError(f"{path} is missing, run `make train` first")
-    return joblib.load(path)
+    """Load the deployed bundle once: the committed one, or the release a pointer names.
+
+    A fallback to the committed model (release download failed) is kept only for
+    ``FALLBACK_RETRY_SECONDS``; then the release is tried again.
+    """
+    with _bundles_lock:
+        cached = _bundles.get(path)
+        if cached is not None and time.monotonic() < cached[1]:
+            return cached[0]
+        resolved = path or resolve_bundle_path(settings.models_dir)
+        if not resolved.exists():
+            raise FileNotFoundError(f"{resolved} is missing, run `make train` first")
+        bundle = joblib.load(resolved)
+        fallback = (
+            path is None
+            and resolved == settings.models_dir / BUNDLE_NAME
+            and read_pointer(settings.models_dir) is not None
+        )
+        expires = time.monotonic() + FALLBACK_RETRY_SECONDS if fallback else math.inf
+        _bundles[path] = (bundle, expires)
+        return bundle
+
+
+load_bundle.cache_clear = _bundles.clear  # type: ignore[attr-defined]
 
 
 def load_evaluation(bundle: dict | None = None) -> dict:
