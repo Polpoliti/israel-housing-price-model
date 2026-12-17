@@ -94,6 +94,20 @@ jobs:
               --notes "Monthly refresh. Frozen evaluation: models/evaluation/$version.json"
           fi
           uv run python -m housing_price.model_store "$version" "${{ github.repository }}"
+          # Download the published asset back and check it against the pointer before the
+          # docs and pointer are committed, so the README never describes a model the app
+          # cannot load. On failure nothing is committed.
+          url=$(jq -r .url models/model_pointer.json)
+          want=$(jq -r .sha256 models/model_pointer.json)
+          for attempt in 1 2 3 4 5; do
+            curl -fsSL "$url" -o /tmp/published.joblib && break
+            sleep $((attempt * 10))
+          done
+          got=$(sha256sum /tmp/published.joblib | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "Published model does not match the pointer ($got != $want)" >&2
+            exit 1
+          fi
           git checkout -- models/model.joblib  # the committed offline fallback stays as it is
           git config user.name "Ariel Politi"
           git config user.email "polpoliti@users.noreply.github.com"
