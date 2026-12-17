@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import tempfile
 import threading
 from collections.abc import Callable
@@ -134,15 +135,26 @@ def write_pointer(models_dir: Path, bundle: Path, version: str, repository: str)
 
 
 def main() -> None:
-    """CLI: ``python -m housing_price.model_store VERSION OWNER/REPO`` writes the pointer."""
+    """CLI for the monthly workflow.
+
+    ``python -m housing_price.model_store VERSION OWNER/REPO`` writes the pointer;
+    ``python -m housing_price.model_store --evaluation-file`` prints the deployed
+    model's evaluation file without downloading the model.
+    """
     import argparse
 
     from housing_price.config import settings
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version")
-    parser.add_argument("repository")
+    parser.add_argument("--evaluation-file", action="store_true")
+    parser.add_argument("version", nargs="?")
+    parser.add_argument("repository", nargs="?")
     args = parser.parse_args()
+    if args.evaluation_file:
+        sys.stdout.write(deployed_evaluation_file(settings.models_dir) + "\n")
+        return
+    if not (args.version and args.repository):
+        parser.error("VERSION and OWNER/REPO are required")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     data = write_pointer(
         settings.models_dir, settings.models_dir / BUNDLE_NAME, args.version, args.repository

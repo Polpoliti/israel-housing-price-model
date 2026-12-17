@@ -135,3 +135,13 @@ def test_deployed_evaluation_file_reads_the_pointer_without_downloading(models_d
 def test_deployed_evaluation_file_without_pointer_reads_the_committed_bundle(models_dir):
     joblib.dump({"evaluation_file": "test_a_b.json"}, models_dir / "model.joblib")
     assert deployed_evaluation_file(models_dir) == "test_a_b.json"
+
+
+def test_cli_prints_the_deployed_evaluation_file(models_dir, monkeypatch, capsys):
+    from housing_price import model_store
+
+    pointer(models_dir, b"new model", version="test_2026-01-01_2026-06-30")
+    monkeypatch.setattr("housing_price.config.settings.models_dir", models_dir)
+    monkeypatch.setattr("sys.argv", ["model_store", "--evaluation-file"])
+    model_store.main()
+    assert capsys.readouterr().out.strip() == "test_2026-01-01_2026-06-30.json"

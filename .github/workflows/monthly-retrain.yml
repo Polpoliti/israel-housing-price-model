@@ -5,7 +5,9 @@ name: Monthly data refresh
 # bundle as a GitHub release asset, commit a small pointer to it plus the new
 # evaluation and docs; Streamlit Community Cloud redeploys on the push and the app
 # downloads the asset (see housing_price/model_store.py). A failed gate leaves the
-# deployed model untouched and fails the run.
+# deployed model untouched and fails the run. The asset URL needs no token only while
+# the repository is public; a private repository would make the app fall back to the
+# committed model.
 on:
   schedule:
     - cron: "17 3 2 * *"  # 03:17 UTC on the 2nd of every month
@@ -35,7 +37,7 @@ jobs:
       - name: Remember the deployed evaluation
         id: before
         run: |
-          file=$(uv run python -c "from housing_price.predict import load_bundle; print(load_bundle()['evaluation_file'])")
+          file=$(uv run python -m housing_price.model_store --evaluation-file)
           cp "models/evaluation/$file" /tmp/previous_evaluation.json
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
@@ -50,7 +52,7 @@ jobs:
       - name: Check for new data
         id: after
         run: |
-          file=$(uv run python -c "from housing_price.predict import load_bundle; print(load_bundle()['evaluation_file'])")
+          file=$(uv run python -m housing_price.model_store --evaluation-file)
           echo "file=$file" >> "$GITHUB_OUTPUT"
           if [ "$file" = "${{ steps.before.outputs.file }}" ]; then
             echo "new=false" >> "$GITHUB_OUTPUT"
@@ -83,9 +85,14 @@ jobs:
         run: |
           version="${{ steps.after.outputs.file }}"
           version="${version%.json}"
-          gh release create "model-$version" models/model.joblib \
-            --title "Model $version" \
-            --notes "Monthly refresh. Frozen evaluation: models/evaluation/$version.json"
+          # A rerun after a failed push finds the release already there: replace its asset.
+          if gh release view "model-$version" > /dev/null 2>&1; then
+            gh release upload "model-$version" models/model.joblib --clobber
+          else
+            gh release create "model-$version" models/model.joblib \
+              --title "Model $version" \
+              --notes "Monthly refresh. Frozen evaluation: models/evaluation/$version.json"
+          fi
           uv run python -m housing_price.model_store "$version" "${{ github.repository }}"
           git checkout -- models/model.joblib  # the committed offline fallback stays as it is
           git config user.name "Ariel Politi"
@@ -93,4 +100,5 @@ jobs:
           git add models/model_pointer.json models/reference_deals.parquet models/evaluation \
             reports/figures README.md MODEL_CARD.md
           git commit -m "chore(model): monthly refresh, evaluation $version"
+          git pull --rebase origin main
           git push
