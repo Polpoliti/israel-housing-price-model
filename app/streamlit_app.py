@@ -68,8 +68,12 @@ FACTOR_GROUPS = {
 
 NAVY = "#0f2a44"
 INK, MUTED, ACCENT, SOFT = "#1f2937", "#6b7280", "#1e4e79", "#c7d7e8"
-UP, DOWN, GRID = "#2f855a", "#c05621", "#eef1f5"
+# Polarity colours for the explanation chart: the blue/red pair passes the colour-blind
+# and contrast checks; totals are a neutral slate so they do not read as a direction.
+UP, DOWN, TOTAL, GRID = "#257de0", "#ec4647", "#475569", "#eef1f5"
 FONT = "Inter, -apple-system, Segoe UI, sans-serif"
+# Precision label thresholds on the held-out median error (%) for the city and mode.
+PRECISION_HIGH, PRECISION_MEDIUM = 8.0, 12.0
 
 st.set_page_config(page_title="Israeli Apartment Price Estimator", page_icon="🏠", layout="wide")
 st.markdown(
@@ -124,8 +128,8 @@ html, body, [class*="css"], .stMarkdown, button, input {{ font-family: {FONT}; }
 .stat .s {{ color: {MUTED}; font-size: 0.78rem; }}
 .pill {{ display: inline-block; border-radius: 999px; padding: 0.1rem 0.55rem;
         font-size: 0.75rem; font-weight: 600; }}
-.pill.up {{ background: #e6f4ec; color: {UP}; }}
-.pill.down {{ background: #fbeee5; color: {DOWN}; }}
+.pill.up {{ background: #e8f1fc; color: #1a5fb0; }}
+.pill.down {{ background: #fdecec; color: #b42324; }}
 .tip {{ background: #f6f9fc; border-radius: 10px; padding: 0.6rem 0.85rem; color: {MUTED};
        font-size: 0.84rem; margin: 0.9rem 0 0.5rem 0; }}
 .note {{ color: {MUTED}; font-size: 0.8rem; line-height: 1.45; }}
@@ -142,13 +146,48 @@ button[data-baseweb="tab"] p {{ font-size: 0.95rem; font-weight: 500; }}
           color: {MUTED}; font-size: 0.8rem; border-top: 1px solid #e5e7eb;
           padding-top: 0.9rem; margin-top: 2rem; }}
 .footer a {{ color: {ACCENT}; text-decoration: none; font-weight: 500; }}
+.nav {{ display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; }}
+.nav .brand {{ font-weight: 700; color: {NAVY}; font-size: 1.0rem; }}
+.nav .links {{ display: flex; gap: 1.1rem; }}
+.nav .links a {{ color: {MUTED}; text-decoration: none; font-size: 0.88rem; font-weight: 500; }}
+.nav .links a:hover {{ color: {ACCENT}; }}
+.chip-row {{ display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+            margin-top: 0.4rem; }}
+.chip {{ border-radius: 999px; padding: 0.15rem 0.65rem; font-size: 0.78rem; font-weight: 600;
+        cursor: help; white-space: nowrap; }}
+.chip.high {{ background: #e8f1fc; color: #1a5fb0; }}
+.chip.medium {{ background: #fdf3dc; color: #8a5a00; }}
+.chip.low {{ background: #fdecec; color: #b42324; }}
+.chip-text {{ color: {MUTED}; font-size: 0.78rem; }}
+.how {{ background: #f6f9fc; border-radius: 16px; padding: 1.1rem 1.3rem;
+       margin: 0.4rem 0 1.2rem 0; }}
+.how-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem;
+            margin-top: 0.5rem; }}
+.how-step {{ color: {MUTED}; font-size: 0.84rem; line-height: 1.5; }}
+.how-step b {{ color: {INK}; }}
+@media (max-width: 640px) {{
+  .block-container {{ padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 1rem; }}
+  .hero {{ padding: 1.2rem 1.1rem; border-radius: 14px; }}
+  .hero h1 {{ font-size: 1.5rem; }}
+  .hero p {{ font-size: 0.9rem; }}
+  .hero-kpis {{ grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }}
+  .hero-kpi {{ padding: 0.55rem 0.7rem; }}
+  .hero-kpi .v {{ font-size: 1.15rem; }}
+  .hero-badge {{ display: block; margin: 0.4rem 0 0 0; width: fit-content; }}
+  .price {{ font-size: 2.2rem; }}
+  .stats {{ grid-template-columns: 1fr; gap: 0.5rem; }}
+  .range-ends {{ flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; }}
+  .metric-cards {{ grid-template-columns: 1fr; }}
+  .how-grid {{ grid-template-columns: 1fr; gap: 0.6rem; }}
+  .nav {{ gap: 0.6rem; }}
+}}
 </style>
 """,
     unsafe_allow_html=True,
 )
 
 
-_, lang_col = st.columns([5, 1])
+nav_col, lang_col = st.columns([5, 1], vertical_alignment="center")
 lang = lang_col.segmented_control(
     "Language",
     list(LANGUAGES),
@@ -159,6 +198,14 @@ lang = lang_col.segmented_control(
 )
 lang = lang or "en"
 st.query_params["lang"] = lang
+REPO = "https://github.com/Polpoliti/israel-housing-price-model"
+nav_col.markdown(
+    f"""<div class="nav"><span class="brand">🏠 {t("nav_brand", lang)}</span>
+<span class="links"><a href="{REPO}" target="_blank">{t("nav_code", lang)}</a>
+<a href="https://polpoliti.github.io/israel-housing-price-model/" target="_blank">API</a>
+<a href="{REPO}/blob/main/MODEL_CARD.md" target="_blank">{t("nav_card", lang)}</a></span></div>""",
+    unsafe_allow_html=True,
+)
 if lang == "he":
     st.markdown(
         """
@@ -169,6 +216,7 @@ button[data-baseweb="tab"] { direction: rtl; text-align: right;
   font-family: Assistant, Inter, sans-serif; }
 div[data-baseweb="tab-list"] { direction: rtl; }
 .hero-badge { margin-left: 0; margin-right: 0.6rem; }
+.nav, .how { direction: rtl; font-family: Assistant, Inter, sans-serif; }
 .range-wrap, .js-plotly-plot, div[data-testid="stDataFrame"] { direction: ltr; }
 </style>
 """,
@@ -398,14 +446,6 @@ with form_col, st.container(border=True):
     govmap = '<a href="https://www.govmap.gov.il" target="_blank">govmap.gov.il</a>'
     note(tr("gush_find", link=govmap, n=f"{len(options):,}", city=cname(city)))
 
-with form_col, st.container(border=True):
-    card_header(tr("how_title"))
-    st.markdown(
-        '<div class="note" style="font-size:0.84rem; padding-bottom:0.6rem">'
-        f"{tr('how_body', n=f'{total_deals:,}')}</div>",
-        unsafe_allow_html=True,
-    )
-
 if area / rooms < 8:
     form_col.warning(tr("bad_rooms"))
     st.stop()
@@ -419,7 +459,8 @@ payload = {
     "gush": gush,
 }
 try:
-    result = get_prediction(payload)
+    with result_col, st.spinner(tr("loading")):
+        result = get_prediction(payload)
 except Exception as exc:  # shown to the user rather than crashing the page
     result_col.error(tr("error", error=exc))
     st.stop()
@@ -468,6 +509,9 @@ typical = tr(
     city=cname(city),
     err=f"{held_out['median_ape']:.1f}",
 )
+err = held_out["median_ape"]
+level = "high" if err < PRECISION_HIGH else "medium" if err < PRECISION_MEDIUM else "low"
+chip = f'<span class="chip {level}" title="{tr("precision_tip")}">{tr(f"precision_{level}")}</span>'
 rank = ordinal(round(percentile)) if lang == "en" else round(percentile)
 criteria = tr("criteria", area=round(AREA_TOLERANCE * 100), rooms=f"{ROOMS_TOLERANCE:g}") + tr(
     "criteria_year", lo=int(year_built) - AGE_TOLERANCE, hi=int(year_built) + AGE_TOLERANCE
@@ -479,7 +523,7 @@ with result_col, st.container(border=True):
 <div class="step">{tr("step2")}</div>
 <div class="price">₪{result["price"]:,.0f}</div>
 <div class="price-sub">{summary}</div>
-<div class="price-sub" style="font-size:0.8rem">{typical}</div>
+<div class="chip-row">{chip}<span class="chip-text">{typical}</span></div>
 <div class="range-wrap">
   <div class="range-bar"><div class="range-dot"></div></div>
   <div class="range-ends">
@@ -505,7 +549,7 @@ with result_col, st.container(border=True):
 
 # --- Explanations ------------------------------------------------------------------------
 
-with result_col, st.container(border=True):
+with st.container(border=True):
     effects = group_effects(result["contributions"])
     base = result["base_price"]
     steps, running = [], base
@@ -514,19 +558,13 @@ with result_col, st.container(border=True):
         steps.append((name, delta))
         running += delta
     card_header(tr("why_title"), tr("why_sub"))
+    labels = [tr("average_deal"), *[tr(f"factor_{s[0]}") for s in steps], tr("this_estimate")]
     fig = go.Figure(
         go.Waterfall(
-            orientation="v",
-            x=[
-                label.replace(" ", "<br>", 1)
-                for label in [
-                    tr("average_deal"),
-                    *[tr(f"factor_{s[0]}") for s in steps],
-                    tr("this_estimate"),
-                ]
-            ],
+            orientation="h",
+            y=labels,
             measure=["absolute", *["relative"] * len(steps), "total"],
-            y=[base, *[s[1] for s in steps], 0],
+            x=[base, *[s[1] for s in steps], 0],
             text=[
                 fmt_price(base),
                 *[("+" if d >= 0 else "−") + fmt_price(abs(d)) for _, d in steps],
@@ -537,14 +575,19 @@ with result_col, st.container(border=True):
             connector={"line": {"color": "#d1d5db", "dash": "dot"}},
             increasing={"marker": {"color": UP}},
             decreasing={"marker": {"color": DOWN}},
-            totals={"marker": {"color": ACCENT}},
-            hovertemplate="%{x}: %{text}<extra></extra>",
+            totals={"marker": {"color": TOTAL}},
+            hovertemplate="%{y}: %{text}<extra></extra>",
         )
     )
-    fig.update_yaxes(
-        tickprefix="₪", tickformat="~s", range=[0, max(result["price"], running, base) * 1.18]
+    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont_color=INK)
+    fig.update_xaxes(
+        tickprefix="₪",
+        tickformat="~s",
+        showgrid=True,
+        gridcolor=GRID,
+        range=[0, max(result["price"], running, base) * 1.32],
     )
-    chart(fig, 300)
+    chart(fig, 50 + 44 * len(labels))
     largest = effects.index[0]
     factor = tr(f"factor_{largest}")
     note(
@@ -557,6 +600,16 @@ with result_col, st.container(border=True):
     )
 
 st.markdown("")
+steps_html = "".join(
+    f'<div class="how-step">{part}</div>'
+    for part in tr("how_body", n=f"{total_deals:,}").split("<br><br>")
+)
+st.markdown(
+    f'<div class="how"><div class="card-title">{tr("how_title")}</div>'
+    f'<div class="how-grid">{steps_html}</div></div>',
+    unsafe_allow_html=True,
+)
+
 tab_deals, tab_market, tab_eval, tab_model = st.tabs(
     [tr("tab_deals"), tr("tab_market"), tr("tab_eval"), tr("tab_model")]
 )
@@ -586,10 +639,12 @@ with tab_deals:
                 y=1,
                 yref="paper",
                 text=tr("this_estimate"),
+                yanchor="top",
                 showarrow=False,
-                xanchor="left",
-                xshift=6,
-                font={"color": ACCENT},
+                xanchor="right" if result["price"] / 1e6 > prices.quantile(0.99) * 0.6 else "left",
+                xshift=-6 if result["price"] / 1e6 > prices.quantile(0.99) * 0.6 else 6,
+                bgcolor="rgba(255,255,255,0.9)",
+                font={"color": ACCENT, "size": 12.5},
             )
             fig.update_xaxes(title=tr("sale_price_axis"), range=[0, prices.quantile(0.99) * 1.1])
             fig.update_yaxes(title=tr("deals_axis"))

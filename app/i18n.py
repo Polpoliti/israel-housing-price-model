@@ -23,6 +23,20 @@ CITY_NAMES_HE = {
 }
 
 STRINGS: dict[str, dict[str, str]] = {
+    # Navigation and status
+    "nav_brand": {"en": "Israel Apartment Prices", "he": "מחירי דירות בישראל"},
+    "nav_code": {"en": "Code", "he": "קוד"},
+    "nav_card": {"en": "Model card", "he": "כרטיס מודל"},
+    "loading": {"en": "Estimating…", "he": "מחשב הערכה…"},
+    "precision_high": {"en": "High precision", "he": "דיוק גבוה"},
+    "precision_medium": {"en": "Medium precision", "he": "דיוק בינוני"},
+    "precision_low": {"en": "Lower precision", "he": "דיוק נמוך יותר"},
+    "precision_tip": {
+        "en": "Median error on held-out deals for this city and location level: under 8% is "
+        "high, 8-12% medium, above 12% lower.",
+        "he": "חציון הטעות על עסקאות שלא שימשו לאימון, לעיר ולרמת המיקום האלה: מתחת ל־8% "
+        "גבוה, 8-12% בינוני, מעל 12% נמוך יותר.",
+    },
     # Header
     "eyebrow": {
         "en": "Machine learning · LightGBM + SHAP · Israel Tax Authority data",
