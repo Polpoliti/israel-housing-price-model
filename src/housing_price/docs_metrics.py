@@ -21,7 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from housing_price.config import PROJECT_ROOT, settings
-from housing_price.predict import load_bundle
+from housing_price.model_store import deployed_evaluation_file
 
 logger = logging.getLogger(__name__)
 
@@ -325,10 +325,15 @@ def update_file(path: Path, blocks: dict[str, str]) -> bool:
     return new != old
 
 
-def load_inputs() -> tuple[dict, dict | None, dict | None]:
-    """Read the evaluation the deployed model points to, its details and the backtest."""
-    eval_dir = settings.models_dir / "evaluation"
-    evaluation = json.loads((eval_dir / load_bundle()["evaluation_file"]).read_text())
+def load_inputs(models_dir: Path | None = None) -> tuple[dict, dict | None, dict | None]:
+    """Read the evaluation the deployed model points to, its details and the backtest.
+
+    The deployed evaluation is named by the release pointer (or the committed bundle),
+    so this works offline and never downloads the model.
+    """
+    models_dir = models_dir or settings.models_dir
+    eval_dir = models_dir / "evaluation"
+    evaluation = json.loads((eval_dir / deployed_evaluation_file(models_dir)).read_text())
 
     def optional(name: str) -> dict | None:
         path = eval_dir / name

@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 
@@ -43,3 +44,18 @@ def test_rendering_is_idempotent(inputs):
     for path in DOCS:
         once = update_text(path.read_text(), blocks)
         assert update_text(once, blocks) == once
+
+
+def test_inputs_follow_the_release_pointer_without_downloading(tmp_path, monkeypatch):
+    (tmp_path / "evaluation").mkdir()
+    evaluation = {"version": "test_2026-01-01_2026-06-30"}
+    (tmp_path / "evaluation" / "test_2026-01-01_2026-06-30.json").write_text(json.dumps(evaluation))
+    (tmp_path / "model_pointer.json").write_text(
+        json.dumps({"version": "test_2026-01-01_2026-06-30", "url": "https://x", "sha256": "0"})
+    )
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("docs inputs must not download the model")
+
+    monkeypatch.setattr("housing_price.model_store.http_download", no_network)
+    assert load_inputs(tmp_path) == (evaluation, None, None)
