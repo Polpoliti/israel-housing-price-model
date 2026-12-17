@@ -43,9 +43,7 @@ jobs:
           uv run python -m housing_price.clean
 
       - name: Train, evaluate, refit
-        env:
-          HOUSING_OPTUNA_TRIALS: "20"
-        run: make train
+        run: make train  # 40 Optuna trials, as in the documented evaluation
 
       - name: Check for new data
         id: after

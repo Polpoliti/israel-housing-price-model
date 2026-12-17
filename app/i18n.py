@@ -40,10 +40,12 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "title": {"en": "Israeli Apartment Price Estimator", "he": "הערכת מחירי דירות בישראל"},
     "lede": {
-        "en": "Estimate what an existing apartment in one of Israel's 10 largest cities would "
-        "sell for, see exactly what drives the price, and compare it with real recent deals.",
-        "he": "הערכה של מחיר המכירה של דירה באחת מ־10 הערים הגדולות בישראל, הסבר מה קובע "
-        "את המחיר, והשוואה לעסקאות אמיתיות מהתקופה האחרונה.",
+        "en": "Estimate what an apartment in one of Israel's 10 largest cities would sell for "
+        "(resales and new buildings sold at completion), see exactly what drives the price, "
+        "and compare it with real recent deals.",
+        "he": "הערכה של מחיר המכירה של דירה באחת מ־10 הערים הגדולות בישראל (יד שנייה ודירות "
+        "חדשות שנמכרו עם סיום הבנייה), הסבר מה קובע את המחיר, והשוואה לעסקאות אמיתיות "
+        "מהתקופה האחרונה.",
     },
     "kpi_data": {"en": "Data", "he": "נתונים"},
     "kpi_data_sub": {"en": "real deals, 2019 to {date}", "he": "עסקאות אמיתיות, 2019 עד {date}"},
