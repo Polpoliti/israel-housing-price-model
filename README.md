@@ -126,7 +126,7 @@ To rebuild everything from the raw data (about 15 minutes to download, about 30 
 make data && make train
 ```
 
-Other commands: `make backtest` (rolling-origin backtest, about 30 minutes), `make evaluate` (deciles and worst misses), `make test`, `make lint`, `make eda` (rebuilds the EDA notebook), `make mlflow` (experiment UI on :5000), `make docker` (API and UI in containers), `make api-docs` (regenerates the OpenAPI reference in `docs/api`). With the API running, interactive docs are at `localhost:8000/docs`.
+Other commands: `make backtest` (rolling-origin backtest, about 30 minutes), `make evaluate` (deciles and worst misses), `make test`, `make lint`, `make eda` (rebuilds the EDA notebook), `make mlflow` (experiment UI on :5000), `make docker` (API and UI in containers), `make api-docs` (regenerates the OpenAPI reference in `docs/api`), `make docs` (rewrites the numbers in README and MODEL_CARD from the evaluation files). With the API running, interactive docs are at `localhost:8000/docs`.
 
 API example:
 
@@ -155,7 +155,9 @@ The response holds the estimate, the 80% range, SHAP effects per feature, `locat
 │   ├── predict.py     # gush check, predict + SHAP explanation
 │   ├── comps.py       # comparable deals for the UI
 │   ├── api.py         # FastAPI service
-│   └── report.py      # README figures
+│   ├── report.py      # README figures
+│   ├── docs_metrics.py # README / model-card numbers from the evaluation files
+│   └── model_store.py # loads the refreshed model from a GitHub release (sha256-checked)
 ├── app/               # Streamlit app, English/Hebrew text (i18n.py)
 ├── scripts/           # audit of the review findings, experiments, OpenAPI export
 ├── tests/             # cleaning, leakage, intervals, baseline, training flow, API
