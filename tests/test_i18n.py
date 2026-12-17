@@ -28,3 +28,9 @@ def test_every_city_has_a_hebrew_name():
 def test_t_fills_placeholders():
     assert t("scope_gush", "he", gush=6970) == "גוש 6970"
     assert t("scope_gush", "en", gush=6970) == "gush 6970"
+
+
+def test_how_it_works_has_three_steps_in_both_languages():
+    # The app lays "How it works" out as three columns by splitting on <br><br>.
+    for lang in LANGUAGES:
+        assert len(STRINGS["how_body"][lang].split("<br><br>")) == 3

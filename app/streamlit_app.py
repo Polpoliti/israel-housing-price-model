@@ -642,6 +642,7 @@ with tab_deals:
                 )
             )
             fig.add_vline(x=result["price"] / 1e6, line={"color": ACCENT, "width": 3})
+            label_left = result["price"] / 1e6 > prices.quantile(0.99) * 0.6  # keep it inside
             fig.add_annotation(
                 x=result["price"] / 1e6,
                 y=1,
@@ -649,8 +650,8 @@ with tab_deals:
                 text=tr("this_estimate"),
                 yanchor="top",
                 showarrow=False,
-                xanchor="right" if result["price"] / 1e6 > prices.quantile(0.99) * 0.6 else "left",
-                xshift=-6 if result["price"] / 1e6 > prices.quantile(0.99) * 0.6 else 6,
+                xanchor="right" if label_left else "left",
+                xshift=-6 if label_left else 6,
                 bgcolor="rgba(255,255,255,0.9)",
                 font={"color": ACCENT, "size": 12.5},
             )
