@@ -10,6 +10,7 @@ import pytest
 from housing_price.model_store import (
     POINTER_NAME,
     deployed_evaluation_file,
+    previous_model_in_use,
     resolve_bundle_path,
     write_pointer,
 )
@@ -145,3 +146,13 @@ def test_cli_prints_the_deployed_evaluation_file(models_dir, monkeypatch, capsys
     monkeypatch.setattr("sys.argv", ["model_store", "--evaluation-file"])
     model_store.main()
     assert capsys.readouterr().out.strip() == "test_2026-01-01_2026-06-30.json"
+
+
+def test_previous_model_is_reported_when_the_bundle_is_not_the_pointed_release(models_dir):
+    pointer(models_dir, b"new model", version="test_new")
+    assert previous_model_in_use({"evaluation_file": "test_old.json"}, models_dir) == "test_new"
+    assert previous_model_in_use({"evaluation_file": "test_new.json"}, models_dir) is None
+
+
+def test_no_previous_model_without_a_pointer(models_dir):
+    assert previous_model_in_use({"evaluation_file": "test_old.json"}, models_dir) is None

@@ -27,6 +27,15 @@ STRINGS: dict[str, dict[str, str]] = {
     "nav_brand": {"en": "Israel Apartment Prices", "he": "מחירי דירות בישראל"},
     "nav_code": {"en": "Code", "he": "קוד"},
     "nav_card": {"en": "Model card", "he": "כרטיס מודל"},
+    "fallback_notice": {
+        "en": "The newest model (tested on {new_start} to {new_end}) could not be loaded "
+        "right now, so the previous model is serving. Every figure on this page (estimates, "
+        "errors, ranges) belongs to the model that is serving, tested on {start} to {end}. "
+        "The project README describes the newest model.",
+        "he": "המודל החדש ביותר (נבדק על {new_start} עד {new_end}) לא נטען כרגע, ולכן "
+        "המודל הקודם פועל. כל המספרים בעמוד (הערכות, טעויות, טווחים) שייכים למודל שפועל, "
+        "שנבדק על {start} עד {end}. ה־README של הפרויקט מתאר את המודל החדש ביותר.",
+    },
     "loading": {"en": "Estimating…", "he": "מחשב הערכה…"},
     "precision_high": {"en": "High precision", "he": "דיוק גבוה"},
     "precision_medium": {"en": "Medium precision", "he": "דיוק בינוני"},

@@ -43,6 +43,7 @@ from housing_price.comps import (  # noqa: E402
     comparable_deals,
 )
 from housing_price.config import CITIES, settings  # noqa: E402
+from housing_price.model_store import previous_model_in_use  # noqa: E402
 from housing_price.predict import load_bundle, load_evaluation, predict_one  # noqa: E402
 
 mark_imported("housing_price")
@@ -425,6 +426,19 @@ st.markdown(
 """,
     unsafe_allow_html=True,
 )
+
+newer = previous_model_in_use(load_bundle(), settings.models_dir)
+if newer:  # the documented release could not be fetched; say so instead of mixing models
+    new_start, new_end = newer.split("_")[1:3]
+    st.warning(
+        tr(
+            "fallback_notice",
+            new_start=new_start,
+            new_end=new_end,
+            start=win["test"]["start"],
+            end=win["test"]["end"],
+        )
+    )
 
 form_col, result_col = st.columns([1, 2.05], gap="medium")
 

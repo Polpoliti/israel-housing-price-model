@@ -77,6 +77,18 @@ def deployed_evaluation_file(models_dir: Path) -> str:
     return joblib.load(models_dir / BUNDLE_NAME)["evaluation_file"]
 
 
+def previous_model_in_use(bundle: dict, models_dir: Path) -> str | None:
+    """Return the pointed release version if ``bundle`` is not it (a fallback), else None.
+
+    The app uses this to say openly that the previous model is serving, so the figures
+    it shows are never mistaken for those of the documented (newer) model.
+    """
+    pointer = read_pointer(models_dir)
+    if pointer is None or bundle["evaluation_file"] == f"{pointer['version']}.json":
+        return None
+    return pointer["version"]
+
+
 def _cache_dir(models_dir: Path) -> Path | None:
     """Return a writable cache dir: ``models/cache``, else one in the system temp dir."""
     for candidate in (
