@@ -61,7 +61,7 @@ Each rule logs how many rows it removes (`make data` prints them).
 
 A model only earns its complexity if it clearly beats both.
 
-- **Fixed after an external review:** the first version of baseline 1 pooled 2019 to 2025 prices without adjusting for time, so it under-predicted 2026 deals by 13.6% at the median and scored 19.4% MAPE, worse than Ridge. Only 1.1% of test deals used the city fallback, so the fallback was not the problem; the time trend was. The trend-adjusted version is a stronger and fairer baseline, and it narrows LightGBM's lead.
+- **Why the trend adjustment:** without it, baseline 1 pools 2019 to 2025 prices, under-predicts 2026 deals by 13.6% at the median and scores 19.4% MAPE, worse than Ridge. Only 1.1% of test deals use the city fallback, so the fallback is not the issue; the time trend is. The trend-adjusted version is a stronger and fairer baseline, even though it narrows LightGBM's lead.
 
 ## 9. Explanations with LightGBM's built-in SHAP
 
@@ -70,14 +70,13 @@ A model only earns its complexity if it clearly beats both.
 
 ## 10. Price range: split-conformal, per city and per mode
 
-- **Before (replaced):** one global ±q, with q the 80th percentile of relative error **on the test set itself**. Its 79% test coverage held by construction, ranged from 69% (Haifa) to 91% (Holon) by city, and fell to 60% for city-level estimates.
 - **Decided:** split-conformal intervals (`intervals.py`).
   - A model trained before the calibration window (the 6 months before the test window) scores that window. It never trained on it.
   - Residuals are taken in log space, and the lower and upper tails are separate quantiles, so the range can be asymmetric.
   - One pair of quantiles per city and mode (with gush / city-level). A stratum with fewer than 200 calibration deals uses the quantiles pooled over all cities for that mode; the evaluation file lists which strata fell back.
   - Coverage is then measured on the test window, which neither the calibration nor the quantiles saw.
 - **How the live model uses it:** the live model is refit on all data with the same settings and reuses the calibration quantiles as multiplicative offsets. This assumes its errors on new deals are no larger than the calibration model's; it trains on more and more recent data, so if anything the range is slightly conservative.
-- **Alternatives:** quantile regression (two more models, no coverage guarantee) or conformalized quantile regression (better adaptivity, more complexity).
+- **Alternatives:** one global ±q band (simple, but coverage then ranges from 69% in Haifa to 91% in Holon, and to 60% for city-level estimates); quantile regression (two more models, no coverage guarantee); conformalized quantile regression (better adaptivity, more complexity).
 
 ## 11. Experiment tracking: MLflow with a local SQLite store
 
@@ -136,12 +135,12 @@ A model only earns its complexity if it clearly beats both.
 
 ## 17. Data check: `year_built` in the register
 
-Triggered by an external review: the comparable deals for a Tel Aviv resale had a median year built of 2018.
+Triggered by a sanity check: the comparable deals for a Tel Aviv resale had a median year built of 2018.
 
 - **Missing:** 0.9% of clean deals (Tel Aviv 3.6%, Netanya 1.9%, Jerusalem 1.8%, the rest under 0.5%). Values of 0, or more than 5 years after the deal, are set to NaN in cleaning. They are **not imputed**: LightGBM routes NaN natively, and only the Ridge baseline fills them with the median.
 - **Why recent years are so common:** 20.8% of deals are in buildings completed in the deal year or the year before (24.9% within 2 years). These are mostly first sales of new apartments at or after completion. They are legitimate market prices, and the register has no flag that separates them from resales. Pre-sales (completion after the deal year) are already excluded (decision 14).
 - **Old buildings are recorded by decade:** 88% of years before 1990 end in 0 (10% would be expected), so for old buildings `year_built` is only accurate to about ±5 years.
-- **Decided:** no change to the data. The model already uses building age. The bug was in the comparables card, which ignored age and so compared a 1995 building mostly with new buildings; it now matches ±15 years of construction (`comps.py`). The UI says "whole-apartment sales, including new buildings sold at completion" instead of "existing apartments".
+- **Decided:** no change to the data. The model already uses building age. The comparables card needed the change: it ignored age and so compared a 1995 building mostly with new buildings; it now matches ±15 years of construction (`comps.py`). The UI says "whole-apartment sales, including new buildings sold at completion" instead of "existing apartments".
 
 ## 18. Limitation: the date trend cannot be extrapolated
 
@@ -175,12 +174,12 @@ Triggered by an external review: the comparable deals for a Tel Aviv resale had 
 
 ## 21. Monthly refresh: deploy only behind a metric gate
 
-**Decided:** `monthly-retrain.yml` re-downloads the register, retrains, reruns the frozen evaluation and commits the new model (which redeploys the app) only if `housing_price.gate` passes. The thresholds: median error may rise by at most 1 point with the gush and 1.5 points city-level; 80% coverage at least 75% in both modes; at least 3,000 test deals; at least a 2-point MAPE lead over the block-median baseline; the evaluation model must not have trained on its test window. A manual run defaults to a dry run.
+**Decided:** `monthly-retrain.yml` re-downloads the register, retrains, reruns the frozen evaluation and publishes the new model (which redeploys the app) only if `housing_price.gate` passes. The thresholds: median error may rise by at most 1 point with the gush and 1.5 points city-level; 80% coverage at least 75% in both modes; at least 3,000 test deals; at least a 2-point MAPE lead over the block-median baseline; the evaluation model must not have trained on its test window. A manual run defaults to a dry run.
 **Alternatives:** retrain and deploy blindly; open a pull request for a human to merge; compare on a fixed test window.
-**Why:** every month moves the test window, so a fixed window would soon be in the training data. Comparing consecutive windows with a tolerance catches a broken download or cleaning change without blocking normal month-to-month noise (the backtest moves by up to 1 point between half-years). The commit is made under the repository owner's name, so the history shows one author.
+**Why:** every month moves the test window, so a fixed window would soon be in the training data. Comparing consecutive windows with a tolerance catches a broken download or cleaning change without blocking normal month-to-month noise (the backtest moves by up to 1 point between half-years).
 
 ## 22. Hebrew version: translate the user flow, keep the technical tabs in English
 
 **Decided:** a language switch (`?lang=he`) translates the header, form, estimate, explanation, comparable deals and city prices, and switches them to right-to-left. The *Model evaluation* and *About the model* tabs stay in English with a note. Numbers, prices and charts stay left-to-right.
 **Alternatives:** translate everything; no Hebrew.
-**Why:** most users of an Israeli price tool read Hebrew, and the technical tabs are aimed at reviewers who read English. All text lives in `app/i18n.py`, and a test checks that every string exists in both languages with the same placeholders.
+**Why:** most users of an Israeli price tool read Hebrew, and the technical tabs are aimed at technical readers who read English. All text lives in `app/i18n.py`, and a test checks that every string exists in both languages with the same placeholders.

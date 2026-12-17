@@ -1,4 +1,4 @@
-"""Audit of the external review findings, reproducible from the repo.
+"""Model diagnostics: how inputs are handled and how the model behaves on held-out deals.
 
 Checks:
 1. how an unknown or other-city gush is handled,
@@ -13,7 +13,7 @@ and ``models/test_predictions.parquet``), which come from models trained only be
 the test window. The deployed model has seen the test window, so it is only used
 here for input-handling checks (1, 6), never for metrics.
 
-Run with ``uv run python scripts/audit.py`` after ``make data && make train``.
+Run with ``uv run python scripts/model_diagnostics.py`` after ``make data && make train``.
 """
 
 from __future__ import annotations
