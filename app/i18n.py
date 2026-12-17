@@ -181,9 +181,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "comparables": {"en": "Comparable deals", "he": "עסקאות דומות"},
     "comparables_sub": {"en": "in {scope} since 2023", "he": "ב{scope} מאז 2023"},
     "tip": {
-        "en": "💡 Add the <b>gush</b> to move from a city-level to a neighbourhood-level "
+        "en": "Add the <b>gush</b> to move from a city-level to a neighbourhood-level "
         "estimate. Location is the biggest driver of price.",
-        "he": "💡 הוסיפו את <b>הגוש</b> כדי לעבור מהערכה ברמת העיר להערכה ברמת השכונה. "
+        "he": "הוסיפו את <b>הגוש</b> כדי לעבור מהערכה ברמת העיר להערכה ברמת השכונה. "
         "המיקום הוא הגורם החשוב ביותר במחיר.",
     },
     # Explanation

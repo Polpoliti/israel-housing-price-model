@@ -67,12 +67,39 @@ FACTOR_GROUPS = {
     "Market timing": ["Deal date (market trend)"],
 }
 
-NAVY = "#0f2a44"
-INK, MUTED, ACCENT, SOFT = "#1f2937", "#6b7280", "#1e4e79", "#c7d7e8"
+# Design tokens: Swiss-minimal analytics palette (blue for data, amber for "this
+# apartment"), IBM Plex Sans + Plex Sans Hebrew, tabular figures for numbers.
+NAVY = "#0F172A"  # hero background, brand
+INK, MUTED, ACCENT, SOFT = "#0F172A", "#475569", "#1E40AF", "#BFDBFE"
+HIGHLIGHT = "#B45309"  # marks this apartment's estimate; 5:1 on white, so text can use it
+LINE, SURFACE, PAGE = "#E2E8F0", "#FFFFFF", "#F8FAFC"
 # Polarity colours for the explanation chart: the blue/red pair passes the colour-blind
 # and contrast checks; totals are a neutral slate so they do not read as a direction.
 UP, DOWN, TOTAL, GRID = "#257de0", "#ec4647", "#475569", "#eef1f5"
-FONT = "Inter, -apple-system, Segoe UI, sans-serif"
+FONT = "'IBM Plex Sans', 'IBM Plex Sans Hebrew', -apple-system, 'Segoe UI', sans-serif"
+
+# Lucide icons (ISC licence), inlined so the page needs no icon font.
+ICONS = {
+    "home": '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+    '<polyline points="9 22 9 12 15 12 15 22"/>',
+    "bulb": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 '
+    '2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+    "data": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/>'
+    '<path d="M3 12A9 3 0 0 0 21 12"/>',
+    "model": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    "explain": '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+}
+
+
+def icon(name: str, size: int = 18) -> str:
+    """Return an inline, decorative (aria-hidden) SVG icon."""
+    return (
+        f'<svg class="icon" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        f'aria-hidden="true">{ICONS[name]}</svg>'
+    )
+
+
 # Precision label thresholds on the held-out median error (%) for the city and mode.
 PRECISION_HIGH, PRECISION_MEDIUM = 8.0, 12.0
 
@@ -80,107 +107,145 @@ st.set_page_config(page_title="Israeli Apartment Price Estimator", page_icon="�
 st.markdown(
     f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"], .stMarkdown, button, input {{ font-family: {FONT}; }}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&display=swap');
+html, body, [class*="css"], .stMarkdown, button, input, textarea {{ font-family: {FONT}; }}
 #MainMenu, footer, header[data-testid="stHeader"] {{ visibility: hidden; height: 0; }}
-.block-container {{ padding-top: 1.6rem; padding-bottom: 2rem; max-width: 1200px; }}
+.stApp {{ background: {PAGE}; }}
+.block-container {{ padding-top: 1.4rem; padding-bottom: 2rem; max-width: 1200px; }}
+.icon {{ display: inline-block; vertical-align: -0.2em; flex-shrink: 0; }}
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible {{
+  outline: 2px solid {ACCENT}; outline-offset: 2px; border-radius: 6px; }}
 
-.hero {{ background: linear-gradient(135deg, {NAVY} 0%, #1e4e79 100%); border-radius: 18px;
-        padding: 1.8rem 2.1rem 1.5rem 2.1rem; color: #fff; margin-bottom: 1.3rem; }}
-.eyebrow {{ font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase;
-           color: #9fc3e6; font-weight: 600; }}
-.hero h1 {{ color: #fff; font-size: 2.1rem; font-weight: 800; margin: 0.25rem 0 0.4rem 0;
-           padding: 0; letter-spacing: -0.02em; }}
-.hero p {{ color: #d6e4f2; font-size: 1.0rem; margin: 0 0 1.2rem 0; max-width: 820px; }}
-.hero-kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7rem; }}
-.hero-kpi {{ background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
-            border-radius: 12px; padding: 0.7rem 0.95rem; }}
-.hero-kpi .k {{ font-size: 0.72rem; color: #9fc3e6; text-transform: uppercase;
+.hero {{ position: relative; overflow: hidden; border-radius: 20px; color: #fff;
+        padding: 2rem 2.2rem 1.6rem 2.2rem; margin-bottom: 1.3rem;
+        background:
+          linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px) 0 0 / 32px 32px,
+          linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px) 0 0 / 32px 32px,
+          radial-gradient(120% 140% at 100% 0%, #1E40AF 0%, {NAVY} 60%); }}
+.eyebrow {{ font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase;
+           color: #BFDBFE; font-weight: 600; }}
+.hero h1 {{ color: #fff; font-size: 2.3rem; font-weight: 700; margin: 0.35rem 0 0.45rem 0;
+           padding: 0; letter-spacing: -0.02em; line-height: 1.15; }}
+.hero p {{ color: #CBD5E1; font-size: 1.02rem; line-height: 1.6; margin: 0 0 1.3rem 0;
+          max-width: 820px; }}
+.hero-kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }}
+.hero-kpi {{ background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 14px; padding: 0.8rem 1rem; backdrop-filter: blur(4px); }}
+.hero-kpi .k {{ font-size: 0.75rem; color: #BFDBFE; text-transform: uppercase;
                letter-spacing: 0.06em; font-weight: 600; }}
-.hero-kpi .v {{ font-size: 1.45rem; font-weight: 700; color: #fff; line-height: 1.3; }}
-.hero-kpi .s {{ font-size: 0.75rem; color: #b9cfe4; }}
-.hero-badge {{ display: inline-block; font-size: 0.72rem; font-weight: 600; color: #d6e8fb;
-  border: 1px solid rgba(214,232,251,0.35); border-radius: 999px; padding: 0.15rem 0.6rem;
-  margin-left: 0.6rem; letter-spacing: 0; text-transform: none; }}
-.hero-foot {{ font-size: 0.78rem; color: #9fc3e6; margin-top: 0.9rem; }}
+.hero-kpi .v {{ font-size: 1.5rem; font-weight: 600; color: #fff;
+               line-height: 1.35; font-variant-numeric: tabular-nums; }}
+.hero-kpi .s {{ font-size: 0.78rem; color: #CBD5E1; }}
+.hero-badge {{ display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.75rem;
+  font-weight: 500; color: #E2E8F0; border: 1px solid rgba(226,232,240,0.3);
+  border-radius: 999px; padding: 0.15rem 0.65rem; margin-left: 0.6rem; letter-spacing: 0;
+  text-transform: none; }}
+.hero-badge::before {{ content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: #34D399; box-shadow: 0 0 0 3px rgba(52,211,153,0.2); }}
+.hero-foot {{ font-size: 0.8rem; color: #94A3B8; margin-top: 1rem; }}
 
-.step {{ font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-        color: {ACCENT}; margin-bottom: 0.2rem; }}
-.card-title {{ font-weight: 600; color: {INK}; font-size: 1.0rem; margin-bottom: 0.1rem; }}
-.card-sub {{ color: {MUTED}; font-size: 0.82rem; margin-bottom: 0.4rem; }}
-.price {{ font-size: 2.9rem; font-weight: 800; color: {INK}; line-height: 1.1;
-         letter-spacing: -0.02em; margin: 0.2rem 0 0.1rem 0; }}
-.price-sub {{ color: {MUTED}; font-size: 0.9rem; }}
-.range-wrap {{ margin: 1.1rem 0 0.2rem 0; }}
-.range-bar {{ position: relative; height: 10px; border-radius: 999px;
-             background: linear-gradient(90deg, #dbe7f3, {ACCENT}, #dbe7f3); }}
-.range-dot {{ position: absolute; top: -5px; left: calc(50% - 10px); width: 20px; height: 20px;
-             border-radius: 50%; background: #fff; border: 4px solid {ACCENT};
-             box-shadow: 0 1px 4px rgba(15,42,68,0.25); }}
+.step {{ font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+        color: {ACCENT}; margin-bottom: 0.25rem; }}
+.card-title {{ font-weight: 600; color: {INK}; font-size: 1.05rem; margin-bottom: 0.15rem; }}
+.card-sub {{ color: {MUTED}; font-size: 0.85rem; margin-bottom: 0.4rem; line-height: 1.5; }}
+.result {{ animation: rise 320ms ease-out both; }}
+@keyframes rise {{ from {{ opacity: 0; transform: translateY(6px); }} to {{ opacity: 1; }} }}
+.price {{ font-size: 3rem; font-weight: 700; color: {INK}; line-height: 1.1;
+         letter-spacing: -0.025em; margin: 0.25rem 0 0.15rem 0;
+         font-variant-numeric: tabular-nums; }}
+.price-sub {{ color: {MUTED}; font-size: 0.92rem; }}
+.range-wrap {{ margin: 1.2rem 0 0.2rem 0; }}
+.range-bar {{ position: relative; height: 8px; border-radius: 999px;
+             background: linear-gradient(90deg, #DBEAFE, {ACCENT} 50%, #DBEAFE); }}
+.range-dot {{ position: absolute; top: -6px; left: calc(50% - 10px); width: 20px; height: 20px;
+             border-radius: 50%; background: #fff; border: 4px solid {HIGHLIGHT};
+             box-shadow: 0 1px 6px rgba(15,23,42,0.25); }}
 .range-ends {{ display: flex; justify-content: space-between; color: {MUTED};
-              font-size: 0.84rem; margin-top: 0.5rem; }}
+              font-size: 0.85rem; margin-top: 0.55rem; }}
 .range-ends b {{ color: {INK}; font-weight: 600; }}
-.stats {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem;
-          margin: 1.2rem 0 0.6rem 0; }}
-.stat {{ background: #f6f9fc; border-radius: 12px; padding: 0.8rem 0.95rem; }}
-.stat .k {{ color: {MUTED}; font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+.stats {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem;
+          margin: 1.25rem 0 0.6rem 0; }}
+.stat {{ background: {PAGE}; border: 1px solid {LINE}; border-radius: 12px;
+        padding: 0.85rem 1rem; transition: border-color 200ms ease; }}
+.stat:hover {{ border-color: #93C5FD; }}
+.stat .k {{ color: {MUTED}; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
            letter-spacing: 0.05em; }}
-.stat .v {{ font-size: 1.25rem; font-weight: 700; color: {INK}; }}
-.stat .s {{ color: {MUTED}; font-size: 0.78rem; }}
+.stat .v {{ font-size: 1.3rem; font-weight: 600; color: {INK};
+           font-variant-numeric: tabular-nums; }}
+.stat .s {{ color: {MUTED}; font-size: 0.8rem; }}
 .pill {{ display: inline-block; border-radius: 999px; padding: 0.1rem 0.55rem;
         font-size: 0.75rem; font-weight: 600; }}
-.pill.up {{ background: #e8f1fc; color: #1a5fb0; }}
-.pill.down {{ background: #fdecec; color: #b42324; }}
-.tip {{ background: #f6f9fc; border-radius: 10px; padding: 0.6rem 0.85rem; color: {MUTED};
-       font-size: 0.84rem; margin: 0.9rem 0 0.5rem 0; }}
-.note {{ color: {MUTED}; font-size: 0.8rem; line-height: 1.45; }}
+.pill.up {{ background: #DBEAFE; color: #1E40AF; }}
+.pill.down {{ background: #FEE2E2; color: #B91C1C; }}
+.tip {{ display: flex; gap: 0.6rem; align-items: flex-start; background: #FFFBEB;
+       border: 1px solid #FDE68A; border-radius: 12px; padding: 0.7rem 0.9rem;
+       color: #78350F; font-size: 0.86rem; line-height: 1.5; margin: 0.9rem 0 0.5rem 0; }}
+.tip .icon {{ color: {HIGHLIGHT}; margin-top: 0.1rem; }}
+.note {{ color: {MUTED}; font-size: 0.82rem; line-height: 1.5; }}
 .metric-cards {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;
                 margin: 0.4rem 0 1rem 0; }}
-.metric-card {{ border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.9rem 1.05rem; }}
-.metric-card .v {{ font-size: 1.8rem; font-weight: 800; color: {INK}; }}
+.metric-card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 12px;
+               padding: 0.9rem 1.05rem; }}
+.metric-card .v {{ font-size: 1.8rem; font-weight: 600; color: {INK};
+                  font-variant-numeric: tabular-nums; }}
 .metric-card .k {{ font-size: 0.86rem; color: {INK}; font-weight: 600; }}
-.metric-card .s {{ font-size: 0.78rem; color: {MUTED}; }}
-div[data-testid="stVerticalBlockBorderWrapper"] {{ border-radius: 16px; border-color: #e5e7eb; }}
+.metric-card .s {{ font-size: 0.8rem; color: {MUTED}; }}
+div[data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 16px;
+  border-color: {LINE}; box-shadow: 0 1px 2px rgba(15,23,42,0.04),
+  0 8px 24px -12px rgba(15,23,42,0.08); }}
 div[data-testid="stForm"] {{ border: none; padding: 0; }}
 button[data-baseweb="tab"] p {{ font-size: 0.95rem; font-weight: 500; }}
 .footer {{ display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;
-          color: {MUTED}; font-size: 0.8rem; border-top: 1px solid #e5e7eb;
+          color: {MUTED}; font-size: 0.82rem; border-top: 1px solid {LINE};
           padding-top: 0.9rem; margin-top: 2rem; }}
 .footer a {{ color: {ACCENT}; text-decoration: none; font-weight: 500; }}
-.nav {{ display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; }}
-.nav .brand {{ font-weight: 700; color: {NAVY}; font-size: 1.0rem; }}
-.nav .links {{ display: flex; gap: 1.1rem; }}
-.nav .links a {{ color: {MUTED}; text-decoration: none; font-size: 0.88rem; font-weight: 500; }}
-.nav .links a:hover {{ color: {ACCENT}; }}
+.nav {{ display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }}
+.nav .brand {{ display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700;
+              color: {NAVY}; font-size: 1.02rem; }}
+.nav .brand .mark {{ display: inline-grid; place-items: center; width: 30px; height: 30px;
+                    border-radius: 8px; background: {NAVY}; color: #fff; }}
+.nav .links {{ display: flex; gap: 0.3rem; }}
+.nav .links a {{ color: {MUTED}; text-decoration: none; font-size: 0.9rem; font-weight: 500;
+                padding: 0.35rem 0.6rem; border-radius: 8px; transition: all 180ms ease; }}
+.nav .links a:hover {{ color: {ACCENT}; background: #EFF6FF; }}
 .chip-row {{ display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
-            margin-top: 0.4rem; }}
+            margin-top: 0.45rem; }}
 .chip {{ border-radius: 999px; padding: 0.15rem 0.65rem; font-size: 0.78rem; font-weight: 600;
         cursor: help; white-space: nowrap; }}
-.chip.high {{ background: #e8f1fc; color: #1a5fb0; }}
-.chip.medium {{ background: #fdf3dc; color: #8a5a00; }}
-.chip.low {{ background: #fdecec; color: #b42324; }}
-.chip-text {{ color: {MUTED}; font-size: 0.78rem; }}
-.how {{ background: #f6f9fc; border-radius: 16px; padding: 1.1rem 1.3rem;
-       margin: 0.4rem 0 1.2rem 0; }}
-.how-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem;
-            margin-top: 0.5rem; }}
-.how-step {{ color: {MUTED}; font-size: 0.84rem; line-height: 1.5; }}
+.chip.high {{ background: #DBEAFE; color: #1E40AF; }}
+.chip.medium {{ background: #FEF3C7; color: #92400E; }}
+.chip.low {{ background: #FEE2E2; color: #B91C1C; }}
+.chip-text {{ color: {MUTED}; font-size: 0.8rem; }}
+.how {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px;
+       padding: 1.2rem 1.4rem; margin: 0.4rem 0 1.3rem 0; }}
+.how-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem;
+            margin-top: 0.7rem; }}
+.how-step {{ color: {MUTED}; font-size: 0.86rem; line-height: 1.55; }}
 .how-step b {{ color: {INK}; }}
+.how-step .badge {{ display: inline-grid; place-items: center; width: 34px; height: 34px;
+                   border-radius: 10px; background: #EFF6FF; color: {ACCENT};
+                   margin-bottom: 0.5rem; }}
 @media (max-width: 640px) {{
   .block-container {{ padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 1rem; }}
-  .hero {{ padding: 1.2rem 1.1rem; border-radius: 14px; }}
-  .hero h1 {{ font-size: 1.5rem; }}
-  .hero p {{ font-size: 0.9rem; }}
+  .hero {{ padding: 1.3rem 1.15rem; border-radius: 16px; }}
+  .hero h1 {{ font-size: 1.6rem; }}
+  .hero p {{ font-size: 0.95rem; }}
   .hero-kpis {{ grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }}
-  .hero-kpi {{ padding: 0.55rem 0.7rem; }}
-  .hero-kpi .v {{ font-size: 1.15rem; }}
-  .hero-badge {{ display: block; margin: 0.4rem 0 0 0; width: fit-content; }}
-  .price {{ font-size: 2.2rem; }}
+  .hero-kpi {{ padding: 0.6rem 0.75rem; }}
+  .hero-kpi .v {{ font-size: 1.2rem; }}
+  .hero-badge {{ display: flex; margin: 0.5rem 0 0 0; width: fit-content; }}
+  .price {{ font-size: 2.3rem; }}
   .stats {{ grid-template-columns: 1fr; gap: 0.5rem; }}
   .range-ends {{ flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; }}
   .metric-cards {{ grid-template-columns: 1fr; }}
-  .how-grid {{ grid-template-columns: 1fr; gap: 0.6rem; }}
+  .how-grid {{ grid-template-columns: 1fr; gap: 0.9rem; }}
   .nav {{ gap: 0.6rem; }}
+  .nav .links a {{ padding: 0.5rem 0.55rem; }}
+  .nav .links a {{ min-height: 44px; display: inline-flex; align-items: center; }}
+  [data-testid="stButtonGroup"] button {{ min-height: 44px; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{ animation: none !important; transition: none !important; }}
 }}
 </style>
 """,
@@ -201,7 +266,8 @@ lang = lang or "en"
 st.query_params["lang"] = lang
 REPO = "https://github.com/Polpoliti/israel-housing-price-model"
 nav_col.markdown(
-    f"""<div class="nav"><span class="brand">🏠 {t("nav_brand", lang)}</span>
+    f"""<div class="nav"><span class="brand"><span class="mark">{icon("home", 17)}</span>
+{t("nav_brand", lang)}</span>
 <span class="links"><a href="{REPO}" target="_blank">{t("nav_code", lang)}</a>
 <a href="https://polpoliti.github.io/israel-housing-price-model/" target="_blank">API</a>
 <a href="{REPO}/blob/main/MODEL_CARD.md" target="_blank">{t("nav_card", lang)}</a></span></div>""",
@@ -211,13 +277,12 @@ if lang == "he":
     st.markdown(
         """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap');
 .hero, .stMarkdown, .stSelectbox, .stNumberInput, div[data-testid="stAlert"],
 button[data-baseweb="tab"] { direction: rtl; text-align: right;
-  font-family: Assistant, Inter, sans-serif; }
+  font-family: 'IBM Plex Sans Hebrew', 'IBM Plex Sans', sans-serif; }
 div[data-baseweb="tab-list"] { direction: rtl; }
 .hero-badge { margin-left: 0; margin-right: 0.6rem; }
-.nav, .how { direction: rtl; font-family: Assistant, Inter, sans-serif; }
+.nav, .how { direction: rtl; font-family: 'IBM Plex Sans Hebrew', 'IBM Plex Sans', sans-serif; }
 .range-wrap, .js-plotly-plot, div[data-testid="stDataFrame"] { direction: ltr; }
 </style>
 """,
@@ -516,7 +581,7 @@ mode_key = "with_gush" if gush_used else "city_level"
 held_out = city_eval(mode_key, city)
 range_cov = held_out["interval_coverage"]
 pill = "up" if vs_city >= 0 else "down"
-tip = "" if gush_used else f'<div class="tip">{tr("tip")}</div>'
+tip = "" if gush_used else f'<div class="tip">{icon("bulb")}<span>{tr("tip")}</span></div>'
 
 summary = tr(
     "summary",
@@ -542,6 +607,7 @@ criteria = tr("criteria", area=round(AREA_TOLERANCE * 100), rooms=f"{ROOMS_TOLER
 with result_col, st.container(border=True):
     st.markdown(
         f"""
+<div class="result">
 <div class="step">{tr("step2")}</div>
 <div class="price">₪{result["price"]:,.0f}</div>
 <div class="price-sub">{summary}</div>
@@ -565,6 +631,7 @@ with result_col, st.container(border=True):
     <div class="s">{tr("comparables_sub", scope=scope)}</div></div>
 </div>
 {tip}
+</div>
 """,
         unsafe_allow_html=True,
     )
@@ -623,8 +690,12 @@ with st.container(border=True):
 
 st.markdown("")
 steps_html = "".join(
-    f'<div class="how-step">{part}</div>'
-    for part in tr("how_body", n=f"{total_deals:,}").split("<br><br>")
+    f'<div class="how-step"><span class="badge">{icon(name, 18)}</span><br>{part}</div>'
+    for name, part in zip(
+        ("data", "model", "explain"),
+        tr("how_body", n=f"{total_deals:,}").split("<br><br>"),
+        strict=True,
+    )
 )
 st.markdown(
     f'<div class="how"><div class="card-title">{tr("how_title")}</div>'
@@ -655,7 +726,7 @@ with tab_deals:
                     hovertemplate="₪%{x}M: %{y} deals<extra></extra>",
                 )
             )
-            fig.add_vline(x=result["price"] / 1e6, line={"color": ACCENT, "width": 3})
+            fig.add_vline(x=result["price"] / 1e6, line={"color": HIGHLIGHT, "width": 3})
             label_left = result["price"] / 1e6 > prices.quantile(0.99) * 0.6  # keep it inside
             fig.add_annotation(
                 x=result["price"] / 1e6,
@@ -667,7 +738,7 @@ with tab_deals:
                 xanchor="right" if label_left else "left",
                 xshift=-6 if label_left else 6,
                 bgcolor="rgba(255,255,255,0.9)",
-                font={"color": ACCENT, "size": 12.5},
+                font={"color": HIGHLIGHT, "size": 12.5},
             )
             fig.update_xaxes(title=tr("sale_price_axis"), range=[0, prices.quantile(0.99) * 1.1])
             fig.update_yaxes(title=tr("deals_axis"))
@@ -703,7 +774,7 @@ with tab_market, st.container(border=True):
             hovertemplate="%{y}: ₪%{x:,.0f} per m²<extra></extra>",
         )
     )
-    fig.add_vline(x=ppsqm, line={"color": INK, "width": 2, "dash": "dot"})
+    fig.add_vline(x=ppsqm, line={"color": HIGHLIGHT, "width": 2, "dash": "dot"})
     fig.add_annotation(
         x=ppsqm,
         y=0.02,
@@ -714,7 +785,7 @@ with tab_market, st.container(border=True):
         text=tr("city_annotation", value=f"₪{ppsqm:,.0f}"),
         align="left",
         showarrow=False,
-        font={"color": INK},
+        font={"color": HIGHLIGHT},
     )
     fig.update_xaxes(
         tickprefix="₪",
